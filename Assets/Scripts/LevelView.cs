@@ -230,6 +230,9 @@ namespace Jam
                     float top = wallTop[x, y];
                     bool nearSide = Floor(At(x, y + 1)) && !Floor(At(x, y - 1));   // floor only beyond it: cut down so we see in
                     if (nearSide) top = HighestBeside(x, y) + NearWallH;
+                    if (!Floor(At(x, y - 1)))   // nothing of it faces the player: keep it under the line of sight to the floor beyond
+                        for (int k = 1; k <= 4; k++)
+                            if (Seen(x, y + k)) top = Mathf.Min(top, TopXY(x, y + k) + 0.5f + (k - 1) * 1.3f);
                     wallTop[x, y] = top;
                     bool anySeen = NextToSeen(x, y) || Seen(x + 1, y + 1) || Seen(x - 1, y + 1) || Seen(x + 1, y - 1) || Seen(x - 1, y - 1);
                     if (!anySeen && Raw(x, y) != ' ') { Fog(at, top); continue; }
@@ -325,7 +328,11 @@ namespace Jam
                 var surface = floorAt + Vector3.up * TileH;
                 GameObject floorGo;
                 if (LevelMap.IsStair(c)) floorGo = Put("StairsTall", floorAt, c == '^' ? 180f : c == 'v' ? 0f : c == '>' ? -90f : 90f);
-                else if (c == ',') floorGo = Put("Planks", floorAt);
+                else if (c == ',')
+                {
+                    floorGo = Put("Planks", floorAt);
+                    if (floorGo != null) Tint(floorGo, new Color(0.4f, 0.4f, 0.45f));   // torchlight burned it to a fire orange
+                }
                 else
                 {
                     floorGo = Put("Tile" + ((x + y) % 4), floorAt);
@@ -353,7 +360,7 @@ namespace Jam
         // border another cell in it, just over the floor. An empty set clears it.
         public int HighlightCount { get; private set; }
         Transform highlight;
-        Material glowMat;
+        Material glowMat, fillMat;
 
         public void Highlight(IEnumerable<Cell> cells)
         {
@@ -364,18 +371,40 @@ namespace Jam
             highlight = new GameObject("Highlight").transform;
             highlight.SetParent(transform, false);
             if (glowMat == null) glowMat = Unlit(Palette.Hex("#FFE9A0") * 2.2f);
+            if (fillMat == null)
+            {
+                fillMat = new Material(Shader.Find("Sprites/Default"));
+                fillMat.color = new Color(1f, 0.9f, 0.55f, 0.14f);
+            }
+            const float In = 0.42f, Thick = 0.06f;   // the line runs 8 cm inside the cell's edge
             foreach (var c in set)
             {
                 var centre = ToWorld(c) + Vector3.up * 0.03f;
+                int lvl = Map.Level(c.X, c.Y);
+                bool Has(int x, int y) => set.Contains(new Cell(x, y)) && Map.Level(x, y) == lvl;
+                var fill = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                fill.name = "Fill";
+                DestroyCollider(fill);
+                fill.transform.SetParent(highlight, false);
+                fill.transform.position = centre;
+                fill.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                var fr = fill.GetComponent<Renderer>();
+                fr.sharedMaterial = fillMat;
+                fr.shadowCastingMode = ShadowCastingMode.Off;
                 foreach (var (dx, dy, _) in Sides)
                 {
-                    if (set.Contains(new Cell(c.X + dx, c.Y + dy)) && Map.Level(c.X + dx, c.Y + dy) == Map.Level(c.X, c.Y)) continue;
+                    if (Has(c.X + dx, c.Y + dy)) continue;
+                    // along the edge, each end: turns the corner (In), runs on into the next cell (0.5), or reaches past it to
+                    // meet the line of the cell that closes an inner corner (1 - In)
+                    float End(int sx, int sy) => !Has(c.X + sx, c.Y + sy) ? In : Has(c.X + sx + dx, c.Y + sy + dy) ? 1f - In : 0.5f;
+                    int ax = dy != 0 ? 1 : 0, ay = dx != 0 ? 1 : 0;
+                    float plus = End(ax, ay), minus = End(-ax, -ay);
                     var strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     strip.name = "Edge";
                     DestroyCollider(strip);
                     strip.transform.SetParent(highlight, false);
-                    strip.transform.position = centre + new Vector3(dx * 0.36f, 0f, dy * 0.36f);
-                    strip.transform.localScale = dx != 0 ? new Vector3(0.05f, 0.02f, 0.77f) : new Vector3(0.77f, 0.02f, 0.05f);
+                    strip.transform.position = centre + new Vector3(dx * In + ax * (plus - minus) / 2f, 0f, dy * In + ay * (plus - minus) / 2f);
+                    strip.transform.localScale = ax == 1 ? new Vector3(plus + minus, 0.03f, Thick) : new Vector3(Thick, 0.03f, plus + minus);
                     var r = strip.GetComponent<Renderer>();
                     r.sharedMaterial = glowMat;
                     r.shadowCastingMode = ShadowCastingMode.Off;
@@ -389,7 +418,18 @@ namespace Jam
             if (f == null) return null;
             f.transform.localScale = Vector3.one * FigureScale;
             f.AddComponent<Figurine>().Rest = art.Get(model ?? "Thief").transform.rotation;
-            if (model == null) Tint(f, Palette.Hex("#7E9A8A"));
+            if (model == null)   // the stand-in must read against the dark floor: pale, with a red rim
+            {
+                var block = new MaterialPropertyBlock();
+                foreach (var r in f.GetComponentsInChildren<Renderer>())
+                {
+                    r.GetPropertyBlock(block);
+                    block.SetColor("_BaseColor", new Color(1.9f, 2.3f, 2.1f));
+                    block.SetColor("_RimColor", new Color(1.6f, 0.15f, 0.1f));
+                    block.SetFloat("_RimPower", 2.2f);
+                    r.SetPropertyBlock(block);
+                }
+            }
             if (key)
             {
                 var k = Put("Key", ToWorld(c) + Vector3.up * 2.3f);

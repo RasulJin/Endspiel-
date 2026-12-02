@@ -72,6 +72,7 @@ namespace Jam
             table.Dice.transform.SetParent(root, false);
             table.Input = root.gameObject.AddComponent<TableInput>();
             table.Input.Table = table;
+            table.Hud.Fill(match, table.Input);
             return table;
         }
 

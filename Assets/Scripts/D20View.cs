@@ -34,7 +34,7 @@ namespace Jam
             };
             var verts = new Vector3[f.Length];   // flat-shaded: every face its own three vertices
             var tris = new int[f.Length];
-            for (int i = 0; i < f.Length; i++) { verts[i] = v[f[i]].normalized * 0.22f; tris[i] = i; }
+            for (int i = 0; i < f.Length; i++) { verts[i] = v[f[i]].normalized * 0.32f; tris[i] = i; }
             icosa = new Mesh { name = "D20", vertices = verts, triangles = tris };
             icosa.RecalculateNormals();
             icosa.RecalculateBounds();
@@ -56,7 +56,7 @@ namespace Jam
             label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.GetComponent<MeshRenderer>().sharedMaterial = label.font.material;
             label.fontSize = 96;
-            label.characterSize = 0.03f;
+            label.characterSize = 0.06f;
             label.anchor = TextAnchor.MiddleCenter;
             label.alignment = TextAlignment.Center;
             die.SetActive(false);
@@ -73,14 +73,14 @@ namespace Jam
             for (float t = 0f; t < 1f; t += Time.deltaTime / TumbleSeconds)
             {
                 float k = 1f - (1f - t) * (1f - t);
-                die.transform.position = Vector3.Lerp(from, at, k) + Vector3.up * (0.22f + Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2.5f)) * 0.6f * (1f - k));
+                die.transform.position = Vector3.Lerp(from, at, k) + Vector3.up * (0.3f + Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2.5f)) * 0.6f * (1f - k));
                 die.transform.rotation = Quaternion.Euler(spin * (1f - k) * Time.deltaTime) * die.transform.rotation;
                 yield return null;
             }
-            die.transform.position = at + Vector3.up * 0.22f;
+            die.transform.position = at + Vector3.up * 0.3f;
             label.text = roll.Modifier == 0 ? roll.Natural.ToString() : $"{roll.Natural} {(roll.Modifier > 0 ? "+" : "−")}{Mathf.Abs(roll.Modifier)} = {roll.Total}";
             label.color = roll.IsCrit ? Palette.Hex("#FFD24A") : roll.IsFumble ? Palette.Hex("#FF4A3A") : Color.white;
-            label.transform.position = at + Vector3.up * 0.9f;
+            label.transform.position = at + Vector3.up * 2.4f;
             if (cam != null) label.transform.rotation = Quaternion.LookRotation(label.transform.position - cam.transform.position);
             label.gameObject.SetActive(true);
             yield return new WaitForSeconds(HoldSeconds);

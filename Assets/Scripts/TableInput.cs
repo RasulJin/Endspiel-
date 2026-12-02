@@ -18,7 +18,6 @@ namespace Jam
         public bool Animating { get; private set; }   // the Master's turn or a die in the air: the hand waits
         public const float MasterBeat = 0.6f;
 
-        static readonly Dictionary<string, string> Names = new() { ["warrior"] = "Воин", ["thief"] = "Вор", ["priestess"] = "Жрица" };
         readonly Queue<(Unit target, Roll roll)> rolls = new();
         public bool Busy => Animating || Table.Figures.Values.Any(f => f != null && f.GetComponent<Figurine>().Busy);
 
@@ -51,7 +50,9 @@ namespace Jam
                     yield return fig.GetComponent<Figurine>().HopTo(Table.Level.ToWorld(u.Cell));
             yield return ShowRolls();
             Table.Hud?.Say(Table.Match.Phase == Phase.Over ? "Отряд пал" : "");
-            if (Selected != null) Table.Hud?.Actions(Names.GetValueOrDefault(Selected.Id, Selected.Id), Selected.ActionsLeft);
+            if (Selected != null && !Selected.Alive) Selected = null;
+            if (Selected != null) Table.Level.Highlight(Table.Match.MoveOptions(Selected));
+            Table.Hud?.Refresh(Selected);
             Animating = false;
         }
 
@@ -61,7 +62,7 @@ namespace Jam
             {
                 var (target, roll) = rolls.Dequeue();
                 var at = Table.Level.ToWorld(target.Cell);
-                yield return Table.Dice.Show(roll, at + new Vector3(-0.8f, 1.2f, -0.8f), at + new Vector3(-0.35f, 0f, -0.35f), Table.Camera);
+                yield return Table.Dice.Show(roll, at + new Vector3(-0.8f, 1.2f, -0.8f), at + new Vector3(0.55f, 0f, -0.5f), Table.Camera);
                 if (!target.Alive && Table.Figures.TryGetValue(target, out var fig) && fig != null) fig.SetActive(false);
             }
         }
@@ -75,7 +76,7 @@ namespace Jam
             {
                 Selected = unit;
                 Table.Level.Highlight(match.MoveOptions(unit));
-                Table.Hud?.Actions(Names.GetValueOrDefault(unit.Id, unit.Id), unit.ActionsLeft);
+                Table.Hud?.Refresh(Selected);
                 return;
             }
             if (Selected == null) return;
@@ -100,7 +101,7 @@ namespace Jam
 
         void AfterAction()
         {
-            Table.Hud?.Actions(Names.GetValueOrDefault(Selected.Id, Selected.Id), Selected.ActionsLeft);
+            Table.Hud?.Refresh(Selected);
             Table.Level.Highlight(Table.Match.MoveOptions(Selected));
             var rig = Table.Camera.GetComponent<TableCamera>();
             if (rig != null) rig.Board = TableBootstrap.PartyBounds(Table);
