@@ -20,7 +20,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "Assets", "Art", "Props")
 PALETTE = json.load(open(os.path.join(ROOT, "docs", "palette.json")))
 CELL, TILE, TILE_H = 1.0, 0.96, 0.12
-MAX_TRIS = 2500
+MAX_TRIS = 4000
 
 
 def cli():
@@ -454,6 +454,52 @@ def chains():
     return join(objs, "Chains")
 
 
+WALL_T = 0.5   # wall thickness: walls run along the cell's centre line, the floor shows on both sides
+
+
+def masonry(x0, x1, height, rng, ragged, depth=WALL_T):
+    """Brick facing over a dark mortar core from x0 to x1 (Blender x), `depth` thick, about `height` tall: courses 0.17
+    high of bricks 0.18-0.32 wide with 2.5 cm joints where the core shows through, on both faces; the top in columns
+    ~0.25 wide whose heights drop by up to `ragged`, each column capped with a chunky stone."""
+    objs = []
+    n = max(1, round((x1 - x0) / 0.25))
+    cw = (x1 - x0) / n
+    for i in range(n):
+        a, b = x0 + i * cw, x0 + (i + 1) * cw
+        top = height - (rng.uniform(0.0, ragged) if ragged else rng.uniform(0.0, 0.05))
+        objs.append(box((cw, depth - 0.06, top), ((a + b) / 2, 0, top / 2), "dungeon_dark", name="core"))
+        for side in (-1, 1):
+            z, course = 0.0, 0
+            while z + 0.17 <= top + 1e-6:
+                x = a - (cw * 0.5 if (course + i) % 2 else 0.0)
+                while x < b - 0.04:
+                    w = rng.uniform(0.18, 0.32)
+                    u0, u1 = max(x, a), min(x + w, b)
+                    if u1 - u0 > 0.06:
+                        objs.append(box((u1 - u0 - 0.025, 0.06, 0.145), ((u0 + u1) / 2, side * (depth / 2 - 0.03 + rng.uniform(-0.008, 0.008)), z + 0.085),
+                                        "dungeon_light" if rng.random() < 0.18 else "dungeon_stone", name="brick"))
+                    x += w
+                z += 0.17
+                course += 1
+        objs.append(box((cw + 0.02, depth + 0.04, 0.11), ((a + b) / 2 + rng.uniform(-0.01, 0.01), 0, top + 0.04), "dungeon_light",
+                        bevel=0.02, rot=(rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), rng.uniform(-0.05, 0.05)), name="cap"))
+    return objs
+
+
+def wall_half(name, height, ragged, seed):
+    """Half a cell of wall, from the cell's centre (x = 0) out to its edge (x = +0.5). Unity puts one toward every wall
+    neighbour of a wall cell, on top of a post, so runs, corners, T-joins and ends all join up."""
+    o = join(masonry(0.0, CELL / 2, height, random.Random(seed), ragged), name)
+    return o
+
+
+def wall_post(name, height, seed):
+    """The square column at a wall cell's centre that the halves meet at; a little taller, with a bigger cap."""
+    rng = random.Random(seed)
+    objs = masonry(-WALL_T / 2 - 0.02, WALL_T / 2 + 0.02, height + 0.06, rng, 0.0, depth=WALL_T + 0.04)
+    return join(objs, name)
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
@@ -463,6 +509,10 @@ PARTS = {
     "EdgeRock1": lambda: edge_rock(1), "EdgeRock2": lambda: edge_rock(2), "EdgeRock3": lambda: edge_rock(3),
     "Banner": banner, "Arch": arch,
     "Planks": planks, "Dirt1": lambda: dirt(1), "Dirt2": lambda: dirt(2), "Raised": raised, "Stairs": stairs, "Bridge": bridge,
+    "HalfTall": lambda: wall_half("HalfTall", 2.0, 0.08, 101), "HalfTallBroken": lambda: wall_half("HalfTallBroken", 1.9, 0.9, 102),
+    "HalfMid": lambda: wall_half("HalfMid", 0.95, 0.1, 103), "HalfMidBroken": lambda: wall_half("HalfMidBroken", 0.9, 0.45, 104),
+    "HalfLow": lambda: wall_half("HalfLow", 0.5, 0.06, 105),
+    "PostTall": lambda: wall_post("PostTall", 2.0, 111), "PostMid": lambda: wall_post("PostMid", 0.95, 112), "PostLow": lambda: wall_post("PostLow", 0.5, 113),
     "Torch": torch, "Bones": bones, "Puddle": puddle_tile, "Chains": chains,
     "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,
     "FloatRock1": lambda: rock(21, (0.35, 0.3, 0.28), "FloatRock1"), "FloatRock2": lambda: rock(22, (0.6, 0.45, 0.4), "FloatRock2"),

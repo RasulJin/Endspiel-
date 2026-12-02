@@ -55,7 +55,7 @@ namespace Jam.Editor
             return go;
         }
 
-        static bool IsWall(char c) => "TBWLAD".IndexOf(c) >= 0;
+        static bool IsWall(char c) => "TBWLADb".IndexOf(c) >= 0;
 
         static void Build(string[] map, (string fig, int x, int y)[] figures)
         {
@@ -75,12 +75,20 @@ namespace Jam.Editor
                 string floor = "Tile" + ((x + y) % 4);
                 if ("TBW".IndexOf(c) >= 0)   // cut away toward the player: low walls near, medium in the middle, tall only far
                     c = y < h * 0.34f ? 'L' : y < h * 0.62f ? (c == 'B' ? 'b' : 'W') : c;
+                string wall = c switch { 'T' => "Tall", 'B' => "TallBroken", 'W' => "Mid", 'b' => "MidBroken", 'L' => "Low", _ => null };
+                if (wall != null)
+                {
+                    // a thin wall on the cell's centre line: a post, and a half toward every wall neighbour, over a floor tile
+                    Put(floor, at);
+                    var foot = at + Vector3.up * 0.12f;
+                    Put("Post" + (wall.StartsWith("Tall") ? "Tall" : wall.StartsWith("Mid") ? "Mid" : "Low"), foot, rng.Next(4) * 90f);
+                    if (IsWall(At(x + 1, y))) Put("Half" + wall, foot, 0f);
+                    if (IsWall(At(x - 1, y))) Put("Half" + wall, foot, 180f);
+                    if (IsWall(At(x, y + 1))) Put("Half" + wall, foot, -90f);
+                    if (IsWall(At(x, y - 1))) Put("Half" + wall, foot, 90f);
+                }
                 switch (c)
                 {
-                    case 'T': Put("WallTall", at, yaw); break;
-                    case 'B': Put("WallTallBroken", at, yaw); break;
-                    case 'W': Put("Wall", at, yaw); break;
-                    case 'L': Put("WallLow", at, yaw); break;
                     case 'A': Put("Arch", at, yaw); break;
                     case 'D': Put("Door", at, 180f); break;
                     case 'P': Put("Pillar", at); break;
@@ -89,7 +97,6 @@ namespace Jam.Editor
                     case '^': Put("Raised", at); break;
                     case 's': Put("Stairs", at, 180f); break;
                     case '=': Put("Bridge", at + Vector3.up * 0.0f, 90f); break;
-                    case 'b': Put("WallBroken", at, yaw); break;
                     default:
                         Put(floor, at);
                         var top = at + Vector3.up * 0.12f;
@@ -109,9 +116,9 @@ namespace Jam.Editor
                 if ((c == 'T' || c == 'B') && "., ".IndexOf(At(x, y - 1)) >= 0 && At(x, y - 1) != ' ')
                 {
                     double roll = rng.NextDouble();
-                    if (roll < 0.45) { Put("Torch", at + new Vector3(0f, 1.25f, -0.5f), 180f); Fire(at + new Vector3(0f, 1.75f, -0.78f), 0.35f); }
-                    else if (roll < 0.62) Put("Banner", at + new Vector3(0f, 0.6f, -0.5f), 180f);
-                    else if (roll < 0.78) Put("Chains", at + new Vector3(0f, 1.6f, -0.5f), 180f);
+                    if (roll < 0.45) { Put("Torch", at + new Vector3(0f, 1.35f, -0.25f), 180f); Fire(at + new Vector3(0f, 1.85f, -0.53f), 0.4f); }
+                    else if (roll < 0.62) Put("Banner", at + new Vector3(0f, 0.7f, -0.26f), 180f);
+                    else if (roll < 0.78) Put("Chains", at + new Vector3(0f, 1.7f, -0.26f), 180f);
                 }
             }
             for (int k = 0; k < 16; k++)
