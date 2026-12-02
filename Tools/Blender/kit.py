@@ -515,6 +515,9 @@ def mass(name, height):
     looks onto floor."""
     rng = random.Random(len(name) + int(height * 10))
     objs = [box((CELL, CELL, height), (0, 0, height / 2), "wall_trim", name="core")]
+    for _ in range(3):   # a few loose stones and cracks on the dark top
+        objs.append(box((rng.uniform(0.15, 0.3), rng.uniform(0.15, 0.3), 0.04), (rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), height + 0.02),
+                        "wall_top", rot=(0, 0, rng.uniform(0, 3)), name="stone"))
     top = box((CELL, CELL, 0.02), (0, 0, height - 0.005), "wall_top", name="top")
     objs.append(top)
     return join(objs, name)
