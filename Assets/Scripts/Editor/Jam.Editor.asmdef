@@ -1,0 +1,6 @@
+{
+  "name": "Jam.Editor",
+  "rootNamespace": "Jam.Editor",
+  "references": ["Jam", "Jam.Core", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"],
+  "includePlatforms": ["Editor"]
+}

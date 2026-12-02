@@ -1,0 +1,5 @@
+{
+  "name": "Jam",
+  "rootNamespace": "Jam",
+  "references": ["Jam.Core", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime", "Unity.InputSystem", "Unity.TextMeshPro"]
+}

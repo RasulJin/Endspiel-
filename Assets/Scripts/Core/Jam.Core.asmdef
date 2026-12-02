@@ -1,0 +1,5 @@
+{
+  "name": "Jam.Core",
+  "rootNamespace": "Jam.Core",
+  "noEngineReferences": true
+}
