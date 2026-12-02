@@ -142,7 +142,7 @@ namespace Jam.Editor
             Master(map[0].Length, map.Length);
             var cam = new GameObject("Camera").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Palette.Hex("#2E1A30");
+            cam.backgroundColor = Palette.Hex("#3A2240");
             cam.fieldOfView = 40f;
             cam.farClipPlane = 300f;
             cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
@@ -200,8 +200,8 @@ namespace Jam.Editor
             var l = new GameObject("Fire").AddComponent<Light>();
             l.type = LightType.Point;
             l.color = Palette.Candle;
-            l.intensity = 1.8f;
-            l.range = 5f;
+            l.intensity = 2.2f;
+            l.range = 6f;
             l.shadows = LightShadows.Soft;
             l.transform.position = at;
             var flame = new GameObject("Flame", typeof(MeshFilter), typeof(MeshRenderer));
@@ -216,17 +216,17 @@ namespace Jam.Editor
         static void Lights()
         {
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.AmbientSky * 0.8f;
-            RenderSettings.ambientEquatorColor = Palette.AmbientEquator * 0.8f;
+            RenderSettings.ambientSkyColor = Palette.AmbientSky * 1.4f;
+            RenderSettings.ambientEquatorColor = Palette.AmbientEquator * 1.3f;
             RenderSettings.ambientGroundColor = Palette.AmbientGround;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = Palette.Hex("#2E1A30");
+            RenderSettings.fogColor = Palette.Hex("#3A2240");
             RenderSettings.fogDensity = 0.015f;
             var key = new GameObject("Key").AddComponent<Light>();
             key.type = LightType.Directional;
-            key.color = Palette.Hex("#D8B8D0");
-            key.intensity = 0.55f;
+            key.color = Palette.Hex("#F0D8C8");
+            key.intensity = 1.1f;
             key.shadows = LightShadows.Soft;
             key.transform.rotation = Quaternion.Euler(50f, 150f, 0f);
             var volume = new GameObject("Post").AddComponent<Volume>();
@@ -239,7 +239,7 @@ namespace Jam.Editor
             bloom.intensity.Override(0.6f);
             profile.Add<Vignette>().intensity.Override(0.4f);
             var adjust = profile.Add<ColorAdjustments>();
-            adjust.postExposure.Override(0.5f);
+            adjust.postExposure.Override(0.9f);
             adjust.contrast.Override(8f);
             adjust.saturation.Override(14f);
         }
