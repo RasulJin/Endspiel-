@@ -703,6 +703,70 @@ def lock_icon():
     return join(objs, "LockIcon")
 
 
+def wall_cap(seed):
+    """The top of a wall cell, so it isn't a flat slab: a 2 x 2 lay of big rough stones at uneven heights (0.1-0.4 m),
+    now and then one missing or knocked askew, and a loose chunk or two. Origin on the wall's top surface."""
+    rng = random.Random(seed)
+    objs = []
+    for i in range(2):
+        for j in range(2):
+            if rng.random() < 0.18:
+                continue
+            h = rng.uniform(0.1, 0.4)
+            objs.append(box((rng.uniform(0.38, 0.5), rng.uniform(0.38, 0.5), h), (-0.25 + i * 0.5 + rng.uniform(-0.03, 0.03), -0.25 + j * 0.5 + rng.uniform(-0.03, 0.03), h / 2),
+                            "wall_face_light" if rng.random() < 0.35 else "wall_face", bevel=0.035,
+                            rot=(rng.uniform(-0.08, 0.08), rng.uniform(-0.08, 0.08), rng.uniform(-0.15, 0.15)), name="capstone"))
+    for _ in range(rng.randint(0, 2)):
+        objs.append(box((0.16, 0.13, 0.1), (rng.uniform(-0.35, 0.35), rng.uniform(-0.35, 0.35), 0.43), "wall_face", bevel=0.02,
+                        rot=(rng.random(), rng.random(), rng.random()), name="chunk"))
+    if not objs:
+        objs.append(box((0.45, 0.45, 0.15), (0, 0, 0.075), "wall_face", bevel=0.03, name="capstone"))
+    return join(objs, "WallCap%d" % seed)
+
+
+def ruin(name, height, seed):
+    """A wall cell that has caved in: courses of big blocks (0.4 m) laid across the whole cell, each course shorter than the
+    one below so the top breaks away in steps from `height` at -X down toward +X, the last blocks askew, and the fallen
+    blocks lying at its foot on the +X side and in front, spilling past the cell. Stands on the floor."""
+    rng = random.Random(seed)
+    objs = []
+    n = max(2, round(height / 0.4))
+    for k in range(n):
+        z = k * 0.4
+        length = CELL - k * (0.8 / n) + rng.uniform(-0.08, 0.05)
+        x = -CELL / 2
+        while x < -CELL / 2 + length - 0.12:
+            w = min(rng.uniform(0.32, 0.5), -CELL / 2 + length - x)
+            for yy in (-0.25, 0.25):
+                last = x + w >= -CELL / 2 + length - 0.12
+                objs.append(box((w - 0.03, 0.47, 0.37), (x + w / 2, yy + rng.uniform(-0.02, 0.02), z + 0.2),
+                                "wall_face_light" if rng.random() < 0.25 else "wall_face", bevel=0.03,
+                                rot=((rng.uniform(-0.12, 0.12), rng.uniform(-0.15, 0.15), rng.uniform(-0.12, 0.12)) if last and k == n - 1 else (0, 0, rng.uniform(-0.03, 0.03))),
+                                name="block"))
+            x += w
+    for _ in range(8):
+        sz = rng.uniform(0.2, 0.36)
+        objs.append(box((sz, sz * rng.uniform(0.8, 1.2), sz * 0.8), (rng.uniform(0.2, 0.85), rng.uniform(-0.75, 0.45), sz * 0.35), "wall_face", bevel=0.03,
+                        rot=(rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), rng.uniform(0, 3)), name="fallen"))
+    o = join(objs, name)
+    floor_up(o)
+    return o
+
+
+def rubble_pile():
+    """A heap of fallen wall blocks on the floor, 0.6 m high, filling most of a cell."""
+    rng = random.Random(97)
+    objs = []
+    for k in range(14):
+        layer = k // 6
+        sz = rng.uniform(0.18, 0.32) * (1 - layer * 0.15)
+        objs.append(box((sz, sz * rng.uniform(0.7, 1.3), sz * 0.75), (rng.uniform(-0.35, 0.35) * (1 - layer * 0.35), rng.uniform(-0.35, 0.35) * (1 - layer * 0.35), 0.1 + layer * 0.18),
+                        "wall_face_light" if rng.random() < 0.3 else "wall_face", bevel=0.025, rot=(rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6), rng.uniform(0, 3)), name="block"))
+    o = join(objs, "RubblePile")
+    floor_up(o)
+    return o
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
@@ -721,6 +785,8 @@ PARTS = {
     "FaceTall1": lambda: face("FaceTall1", 1.9, 201), "FaceTall2": lambda: face("FaceTall2", 1.9, 202), "FaceLow": lambda: face("FaceLow", 0.7, 203),
     "MassWall": lambda: mass("MassWall", WALL_H), "FaceWall1": lambda: face("FaceWall1", WALL_H, 211), "FaceWall2": lambda: face("FaceWall2", WALL_H, 212),
     "FaceNiche": lambda: face_niche("FaceNiche", WALL_H, 213), "Tower": tower, "Cobweb": cobweb, "Candles": candles, "Gold": gold, "LockIcon": lock_icon,
+    "WallCap1": lambda: wall_cap(1), "WallCap2": lambda: wall_cap(2), "WallCap3": lambda: wall_cap(3), "WallCap4": lambda: wall_cap(4),
+    "Ruin1": lambda: ruin("Ruin1", 2.2, 301), "Ruin2": lambda: ruin("Ruin2", 1.4, 302), "RubblePile": rubble_pile,
     "Torch": torch, "Bones": bones, "Puddle": puddle_tile, "Chains": chains,
     "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,
     "FloatRock1": lambda: rock(21, (0.35, 0.3, 0.28), "FloatRock1"), "FloatRock2": lambda: rock(22, (0.6, 0.45, 0.4), "FloatRock2"),

@@ -161,8 +161,20 @@ namespace Jam.Editor
                     if (nearSide) top = HighestBeside(x, y) + 0.7f;
                     bool anySeen = NextToSeen(x, y) || Seen(x + 1, y + 1) || Seen(x - 1, y + 1) || Seen(x + 1, y - 1) || Seen(x - 1, y - 1);
                     if (!anySeen) { Block(at + Vector3.up * (top / 2f), new Vector3(1f, top, 1f), fogMat, "Unseen"); continue; }
-                    if (c == 'O') { var t = Put("Tower", at); if (t != null) t.transform.localScale = new Vector3(1f, top / 3.2f, 1f); }
-                    else { var m = Put("MassWall", at); if (m != null) m.transform.localScale = new Vector3(1f, top / 3.24f, 1f); }
+                    // caved in: the corner pieces (no towers — the user found them odd) and about one wall in eight, never
+                    // next to a door; a caved-in wall is a heap of masonry, with a pile of its blocks on the floor beside it
+                    bool byDoor = IsDoor(At(x + 1, y)) || IsDoor(At(x - 1, y)) || IsDoor(At(x, y + 1)) || IsDoor(At(x, y - 1));
+                    bool caved = !byDoor && (c == 'O' || ((x * 73856093) ^ (y * 19349663)) % 8 == 0);
+                    if (caved)
+                    {
+                        float floorTop = HighestBeside(x, y);
+                        Put(rng.NextDouble() < 0.5 ? "Ruin1" : "Ruin2", at + Vector3.up * (floorTop - 0.12f), rng.Next(4) * 90f);
+                        foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0) })
+                            if (Seen(x + dx, y + dy) && At(x + dx, y + dy) == '.') { Put("RubblePile", Cell(x + dx, y + dy) + Vector3.up * Top(x + dx, y + dy), rng.Next(4) * 90f); break; }
+                        continue;
+                    }
+                    { var m = Put("MassWall", at); if (m != null) m.transform.localScale = new Vector3(1f, top / 3.24f, 1f); }
+                    Put("WallCap" + (1 + rng.Next(4)), at + Vector3.up * top, rng.Next(4) * 90f);   // an uneven top, not a flat slab
                     foreach (var (dx, dy, yawF) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
                     {
                         if (!Seen(x + dx, y + dy)) continue;
