@@ -277,6 +277,127 @@ def brazier():
     return o
 
 
+def planks():
+    """A wooden floor cell: five planks 0.18 wide with gaps, a few shorter or lower, on two cross beams."""
+    rng = random.Random(31)
+    objs = [box((TILE, 0.12, 0.06), (0, sy * 0.3, 0.03), "wood_table", name="beam") for sy in (-1, 1)]
+    for i in range(5):
+        x = -0.38 + i * 0.19
+        length = TILE - rng.uniform(0, 0.12)
+        objs.append(box((0.17, length, 0.06), (x, rng.uniform(-0.03, 0.03), 0.06 + 0.03 - rng.uniform(0, 0.012)),
+                        "wood_plank" if i % 2 else "plank_light", bevel=0.012, name="plank"))
+    o = join(objs, "Planks")
+    floor_up(o)
+    return o
+
+
+def tufts(rng, n, z, spread=0.4):
+    """Low grass tufts: clusters of thin green spikes."""
+    objs = []
+    for _ in range(n):
+        cx, cy = rng.uniform(-spread, spread), rng.uniform(-spread, spread)
+        for k in range(rng.randint(3, 5)):
+            h = rng.uniform(0.08, 0.16)
+            sp = prism(3, 0.025, h, (0, 0, 0), rng.choice(["grass", "grass_dark"]), top=0.0, name="blade")
+            sp.data.transform(Matrix.Translation((cx + rng.uniform(-0.05, 0.05), cy + rng.uniform(-0.05, 0.05), z))
+                              @ Matrix.Rotation(rng.uniform(-0.4, 0.4), 4, "X") @ Matrix.Rotation(rng.uniform(-0.4, 0.4), 4, "Y"))
+            objs.append(sp)
+    return objs
+
+
+def dirt(seed):
+    """An earth cell: a lumpy slab of dirt with a mossy patch and grass tufts."""
+    rng = random.Random(seed)
+    objs = [box((TILE, TILE, 0.1), (0, 0, 0.05), "earth", bevel=0.03, name="dirt")]
+    for _ in range(3):
+        objs.append(box((rng.uniform(0.2, 0.4), rng.uniform(0.2, 0.4), 0.03), (rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), 0.1),
+                        rng.choice(["moss", "mud"]), bevel=0.01, rot=(0, 0, rng.uniform(0, 3)), name="patch"))
+    objs += tufts(rng, rng.randint(2, 4), 0.1)
+    o = join(objs, "Dirt%d" % seed)
+    floor_up(o)
+    return o
+
+
+def raised():
+    """A stone ledge one step up (0.5 m): a block of bricks with a tile on top; stand it where the floor rises."""
+    rng = random.Random(41)
+    objs = bricks(TILE, 0.48, TILE, rng, 0.0, "dungeon_stone")
+    t = tile(2)
+    t.data.transform(Matrix.Translation((0, 0, 0.48)))
+    objs.append(t)
+    o = join(objs, "Raised")
+    floor_up(o)
+    return o
+
+
+def stairs():
+    """Three steps up across one cell, rising 0.5 m toward +Y (Blender), sides closed."""
+    objs = []
+    for k in range(3):
+        h = 0.12 + 0.16 * (k + 1) - 0.12
+        objs.append(box((TILE, TILE / 3, 0.16 * (k + 1) + 0.12), (0, -TILE / 2 + TILE / 6 + k * TILE / 3, (0.16 * (k + 1) + 0.12) / 2),
+                        "dungeon_light" if k % 2 else "dungeon_stone", bevel=0.025, name="step"))
+    o = join(objs, "Stairs")
+    floor_up(o)
+    return o
+
+
+def bridge():
+    """A plank bridge over a gap: planks across two long beams and rope posts at the corners; nothing under it."""
+    rng = random.Random(51)
+    objs = [box((0.12, TILE, 0.1), (sx * 0.35, 0, 0.05), "wood_table", name="beam") for sx in (-1, 1)]
+    for i in range(6):
+        objs.append(box((TILE * 0.9, 0.13, 0.05), (rng.uniform(-0.02, 0.02), -0.4 + i * 0.16, 0.12), "wood_plank", bevel=0.01,
+                        rot=(0, 0, rng.uniform(-0.05, 0.05)), name="plank"))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            objs.append(box((0.07, 0.07, 0.35), (sx * 0.42, sy * 0.45, 0.25), "wood_table", name="post"))
+    o = join(objs, "Bridge")
+    floor_up(o)
+    return o
+
+
+def crate():
+    objs = [box((0.5, 0.5, 0.5), (0, 0, 0.25), "wood_plank", bevel=0.02, name="crate")]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            objs.append(box((0.07, 0.07, 0.52), (sx * 0.22, sy * 0.22, 0.26), "wood_table", name="edge"))
+    objs.append(box((0.52, 0.06, 0.06), (0, -0.25, 0.25), "wood_table", rot=(0, 0.78, 0), name="cross"))
+    o = join(objs, "Crate")
+    floor_up(o)
+    return o
+
+
+def barrel():
+    objs = [prism(10, 0.22, 0.3, (0, 0, 0), "wood_plank", top=0.26, name="low"),
+            prism(10, 0.26, 0.3, (0, 0, 0.3), "wood_plank", top=0.22, name="high"),
+            prism(10, 0.23, 0.04, (0, 0, 0.07), "iron", top=0.235, name="band"),
+            prism(10, 0.235, 0.04, (0, 0, 0.49), "iron", top=0.225, name="band2")]
+    o = join(objs, "Barrel")
+    floor_up(o)
+    return o
+
+
+def bush(seed):
+    rng = random.Random(seed)
+    objs = [rock(rng.randint(0, 99), (rng.uniform(0.15, 0.25), rng.uniform(0.15, 0.25), rng.uniform(0.12, 0.2)), "leaf", rng.choice(["grass", "grass_dark", "moss"]))
+            for _ in range(4)]
+    for o in objs:
+        o.data.transform(Matrix.Translation((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), rng.uniform(0.1, 0.2))))
+    o = join(objs, "Bush%d" % seed)
+    floor_up(o)
+    return o
+
+
+def rubble():
+    rng = random.Random(61)
+    objs = [box((rng.uniform(0.1, 0.22), rng.uniform(0.1, 0.2), rng.uniform(0.07, 0.14)), (rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), 0.05),
+                "dungeon_stone", bevel=0.02, rot=(rng.random() * 0.5, rng.random() * 0.5, rng.random() * 3), name="stone") for _ in range(7)]
+    o = join(objs, "Rubble")
+    floor_up(o)
+    return o
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
@@ -285,6 +406,8 @@ PARTS = {
     "WallLow": lambda: wall_h("WallLow", 0.48, 0.3, 13), "Pillar": pillar, "Brazier": brazier,
     "EdgeRock1": lambda: edge_rock(1), "EdgeRock2": lambda: edge_rock(2), "EdgeRock3": lambda: edge_rock(3),
     "Banner": banner, "Arch": arch,
+    "Planks": planks, "Dirt1": lambda: dirt(1), "Dirt2": lambda: dirt(2), "Raised": raised, "Stairs": stairs, "Bridge": bridge,
+    "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,
     "FloatRock1": lambda: rock(21, (0.35, 0.3, 0.28), "FloatRock1"), "FloatRock2": lambda: rock(22, (0.6, 0.45, 0.4), "FloatRock2"),
 }
 

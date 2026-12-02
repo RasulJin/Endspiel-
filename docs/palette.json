@@ -47,5 +47,9 @@
   "cape_red": "#9E3A2A",
   "cream": "#E8D8B0",
   "glow": "#FFD27A",
-  "shadow_face": "#1E1820"
+  "shadow_face": "#1E1820",
+  "moss": "#56643A",
+  "grass": "#6E7A3E",
+  "grass_dark": "#4A5A30",
+  "plank_light": "#8A6242"
 }

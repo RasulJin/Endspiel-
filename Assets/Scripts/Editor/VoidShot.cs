@@ -7,31 +7,116 @@ using UnityEngine.Rendering.Universal;
 
 namespace Jam.Editor
 {
-    // Art preview of a level diorama floating in the void (docs/art-refs/05-level-void.png), built from the Blender kit:
+    // Art preview of level dioramas floating in the void, built from the Blender kit (Assets/Art/Props):
     //   unity run <project> -- -executeMethod Jam.Editor.VoidShot.Take -shotdir <dir>
-    // Map legend (row 0 = the player's side): T tall wall, B broken tall wall, W wall, L low wall, A arch, D door,
-    // P pillar, F brazier, . floor, space = nothing.
+    // Map legend (top row = the far side, bottom row = the player's side):
+    //   floors: . stone   , planks   " dirt and grass   ^ raised ledge (+0.5 m)   s stairs up to the ledge beyond   = plank bridge
+    //   walls:  T tall   B tall broken   W wall   L low   A arch   D door (exit)   P pillar
+    //   on a stone floor: F brazier   c crate   b barrel   k bush   r rubble        space: nothing (the void)
     public static class VoidShot
     {
-        static readonly string[] Map =
+        static readonly string[] Small =
         {
-            "TTBTTDTTBT",
-            "T...F....T",
-            "T........B",
-            "WWW.A.WWWW",
-            "T........T",
-            "B.....F..T",
-            "L........L",
-            "LLL....LLL",
+            "   TTDTT ",
+            "   T.F.T ",
+            "TTBT...B ",
+            "T..A..cT ",
+            "T\"\"T,,,W ",
+            "T\"k.,,.L ",
+            "L...,,.L ",
+            "LL..LLL  ",
         };
 
-        static GameObject Put(string name, Vector3 at, float yaw = 0f, Transform parent = null)
+        static readonly string[] Big =
+        {
+            "TTTTTBTT        ",
+            "T..F...T  TTDTTT",
+            "T.^^^..T  T..F.T",
+            "T.^^^..B  T....T",
+            "T.sss..TTTT.c..B",
+            "T......A......bT",
+            "T.c....TTTT....T",
+            "B..r...T  T\"\"..T",
+            "T,,,,,,T  T\"k\".L",
+            "L,,,,,,=====..\"L",
+            "L....kLL  L....L",
+            "LL..LLL   LL.LLL",
+        };
+
+        const float Ledge = 0.48f;
+        static System.Random rng;
+
+        static GameObject Put(string name, Vector3 at, float yaw = 0f)
         {
             var m = AssetDatabase.LoadAssetAtPath<GameObject>(name.Contains("/") ? name : "Assets/Art/Props/" + name + ".fbx");
             if (m == null) { Debug.LogWarning("VoidShot: missing " + name); return null; }
-            var go = (GameObject)PrefabUtility.InstantiatePrefab(m, parent);
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(m);
             go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f) * go.transform.rotation);
             return go;
+        }
+
+        static bool IsWall(char c) => "TBWLAD".IndexOf(c) >= 0;
+
+        static void Build(string[] map, (string fig, int x, int y)[] figures)
+        {
+            int w = map[0].Length, h = map.Length;
+            foreach (var row in map) Debug.Assert(row.Length == w, "VoidShot: ragged map row " + row);
+            char At(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? ' ' : map[h - 1 - y][x];
+            Vector3 Cell(int x, int y) => new Vector3(x - (w - 1) / 2f, 0f, y - (h - 1) / 2f);
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                char c = At(x, y);
+                if (c == ' ') continue;
+                var at = Cell(x, y);
+                bool vertical = IsWall(At(x, y + 1)) || IsWall(At(x, y - 1));
+                bool horizontal = IsWall(At(x + 1, y)) || IsWall(At(x - 1, y));
+                float yaw = vertical && !horizontal ? 90f : 0f;
+                string floor = "Tile" + ((x + y) % 4);
+                switch (c)
+                {
+                    case 'T': Put("WallTall", at, yaw); break;
+                    case 'B': Put("WallTallBroken", at, yaw); break;
+                    case 'W': Put("Wall", at, yaw); break;
+                    case 'L': Put("WallLow", at, yaw); break;
+                    case 'A': Put("Arch", at, yaw); break;
+                    case 'D': Put("Door", at, 180f); break;
+                    case 'P': Put("Pillar", at); break;
+                    case ',': Put("Planks", at); break;
+                    case '"': Put("Dirt" + (1 + (x * 7 + y) % 2), at, rng.Next(4) * 90f); break;
+                    case '^': Put("Raised", at); break;
+                    case 's': Put("Stairs", at, 180f); break;
+                    case '=': Put("Bridge", at + Vector3.up * 0.0f, 90f); break;
+                    default:
+                        Put(floor, at);
+                        var top = at + Vector3.up * 0.12f;
+                        if (c == 'F') { Put("Brazier", top); Fire(top + Vector3.up * 1.1f); }
+                        if (c == 'c') Put("Crate", top + new Vector3(0.1f, 0f, 0.1f), rng.Next(40) - 20);
+                        if (c == 'b') Put("Barrel", top);
+                        if (c == 'k') Put("Bush" + (1 + rng.Next(2)), top, rng.Next(360));
+                        if (c == 'r') Put("Rubble", top, rng.Next(360));
+                        break;
+                }
+                if (c != '=')
+                {
+                    Put("EdgeRock" + (1 + rng.Next(3)), at, rng.Next(4) * 90f);
+                    if (rng.NextDouble() < 0.4) Put("EdgeRock" + (1 + rng.Next(3)), at + Vector3.down * 0.35f, rng.Next(4) * 90f);
+                }
+                // a banner now and then on a far wall's face
+                if (c == 'T' && At(x, y - 1) == '.' && rng.NextDouble() < 0.35) Put("Banner", at + new Vector3(0f, 0.6f, -0.5f), 180f);
+            }
+            for (int k = 0; k < 16; k++)
+            {
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = w * 0.6f + (float)rng.NextDouble() * 4f;
+                Put("FloatRock" + (1 + rng.Next(2)), new Vector3(Mathf.Cos(a) * r, -1f - (float)rng.NextDouble() * 3f, Mathf.Sin(a) * r * 0.75f), rng.Next(360));
+            }
+            foreach (var (fig, x, y) in figures)
+            {
+                float lift = At(x, y) == '^' ? Ledge : 0f;
+                var at = Cell(x, y) + Vector3.up * (0.12f + lift);
+                Put("Base", at);
+                if (fig != null) Put("Assets/Art/Figures/" + fig + ".fbx", at + Vector3.up * 0.11f, 180f);
+            }
         }
 
         public static void Take()
@@ -41,61 +126,27 @@ namespace Jam.Editor
             int i = System.Array.IndexOf(args, "-shotdir");
             string dir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Screenshots";
             Directory.CreateDirectory(dir);
+            Shot(Small, new[] { ("Warrior", 3, 1), ("Thief", 2, 2), ("Priestess", 5, 1), ((string)null, 5, 5) }, 6f, Path.Combine(dir, "level_small.png"));
+            Shot(Big, new[] { ("Warrior", 3, 1), ("Thief", 2, 3), ("Priestess", 4, 2), ((string)null, 3, 9), ((string)null, 12, 8) }, 6f, Path.Combine(dir, "level_big.png"));
+        }
+
+        static void Shot(string[] map, (string, int, int)[] figures, float margin, string path)
+        {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-
-            int w = Map[0].Length, h = Map.Length;
-            var rng = new System.Random(7);
-            Vector3 Cell(int x, int y) => new Vector3(x - (w - 1) / 2f, 0f, y - (h - 1) / 2f);
-            for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                char c = Map[h - 1 - y][x];
-                if (c == ' ') continue;
-                var at = Cell(x, y);
-                float yaw = (x == 0 || x == w - 1) && y > 0 && y < h - 1 ? 90f : 0f;
-                switch (c)
-                {
-                    case 'T': Put("WallTall", at, yaw); break;
-                    case 'B': Put("WallTallBroken", at, yaw); break;
-                    case 'W': Put("Wall", at, yaw); break;
-                    case 'L': Put("WallLow", at, yaw); break;
-                    case 'A': Put("Arch", at); break;
-                    case 'D': Put("Door", at, 180f); break;
-                    case 'P': Put("Pillar", at); break;
-                    case 'F': Put("Tile" + ((x + y) % 4), at); Put("Brazier", at + Vector3.up * 0.12f); Fire(at + Vector3.up * 1.2f); break;
-                    default: Put("Tile" + ((x + y) % 4), at); break;
-                }
-                bool edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
-                Put("EdgeRock" + (1 + rng.Next(3)), at, rng.Next(4) * 90f);
-                if (!edge && rng.NextDouble() < 0.5) Put("EdgeRock" + (1 + rng.Next(3)), at + Vector3.down * 0.3f, rng.Next(4) * 90f);
-            }
-            Put("Banner", Cell(3, h - 1) + new Vector3(0f, 0.5f, -0.5f), 180f);
-            Put("Banner", Cell(7, h - 1) + new Vector3(0f, 0.5f, -0.5f), 180f);
-            for (int k = 0; k < 14; k++)
-            {
-                float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = 7f + (float)rng.NextDouble() * 4f;
-                Put("FloatRock" + (1 + rng.Next(2)), new Vector3(Mathf.Cos(a) * r, -1f - (float)rng.NextDouble() * 3f, Mathf.Sin(a) * r * 0.8f), rng.Next(360));
-            }
-            var heroes = new[] { ("Warrior", 3, 1), ("Thief", 4, 1), ("Priestess", 5, 1) };
-            foreach (var (name, x, y) in heroes)
-            {
-                Put("Base", Cell(x, y) + Vector3.up * 0.12f, 0f);
-                Put("Assets/Art/Figures/" + name + ".fbx", Cell(x, y) + Vector3.up * 0.23f, 180f);
-            }
-            Put("Base", Cell(3, 6) + Vector3.up * 0.12f);
-            Put("Base", Cell(7, 5) + Vector3.up * 0.12f);
-
+            rng = new System.Random(7);
+            Build(map, figures);
             Lights();
             var cam = new GameObject("Camera").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Palette.Hex("#2E1A30");
             cam.fieldOfView = 40f;
+            cam.farClipPlane = 300f;
             cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
-            var bounds = new Bounds(Vector3.zero, new Vector3(w + 2f, 0f, h + 2f));
+            var bounds = new Bounds(Vector3.zero, new Vector3(map[0].Length * 1.25f + 1f, 0f, map.Length * 1.25f + 1f)); // room for the yaw and the walls
             const int W = 1920, H = 1080;
             cam.aspect = (float)W / H;
-            var rot = Quaternion.Euler(55f, 0f, 0f);
-            cam.transform.SetPositionAndRotation(bounds.center - rot * Vector3.forward * TableCamera.FitDistance(bounds, 40f, cam.aspect, 55f), rot);
+            var rot = Quaternion.Euler(52f, 20f, 0f);
+            cam.transform.SetPositionAndRotation(bounds.center - rot * Vector3.forward * TableCamera.FitDistance(bounds, 40f, cam.aspect, 52f), rot);
             var rt = new RenderTexture(W, H, 24);
             cam.targetTexture = rt;
             cam.Render(); cam.Render();
@@ -103,8 +154,9 @@ namespace Jam.Editor
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
             tex.Apply();
-            File.WriteAllBytes(Path.Combine(dir, "void.png"), tex.EncodeToPNG());
-            Debug.Log("VoidShot: " + Path.Combine(dir, "void.png"));
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            RenderTexture.active = null;
+            Debug.Log("VoidShot: " + path);
         }
 
         static void Fire(Vector3 at)
@@ -112,28 +164,35 @@ namespace Jam.Editor
             var l = new GameObject("Fire").AddComponent<Light>();
             l.type = LightType.Point;
             l.color = Palette.Candle;
-            l.intensity = 1.6f;
+            l.intensity = 1.8f;
             l.range = 5f;
             l.shadows = LightShadows.Soft;
             l.transform.position = at;
+            var flame = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Object.DestroyImmediate(flame.GetComponent<Collider>());
+            flame.transform.position = at + Vector3.down * 0.05f;
+            flame.transform.localScale = new Vector3(0.25f, 0.35f, 0.25f);
+            var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            m.SetColor("_BaseColor", Palette.Hex("#FFB050") * 3f);
+            flame.GetComponent<Renderer>().sharedMaterial = m;
         }
 
         static void Lights()
         {
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.AmbientSky * 0.7f;
-            RenderSettings.ambientEquatorColor = Palette.AmbientEquator * 0.7f;
+            RenderSettings.ambientSkyColor = Palette.AmbientSky * 0.8f;
+            RenderSettings.ambientEquatorColor = Palette.AmbientEquator * 0.8f;
             RenderSettings.ambientGroundColor = Palette.AmbientGround;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogColor = Palette.Hex("#2E1A30");
-            RenderSettings.fogDensity = 0.02f;
-            var moon = new GameObject("Key").AddComponent<Light>();
-            moon.type = LightType.Directional;
-            moon.color = Palette.Hex("#C9A0C8");
-            moon.intensity = 0.45f;
-            moon.shadows = LightShadows.Soft;
-            moon.transform.rotation = Quaternion.Euler(50f, 150f, 0f);
+            RenderSettings.fogDensity = 0.015f;
+            var key = new GameObject("Key").AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.color = Palette.Hex("#D8B8D0");
+            key.intensity = 0.55f;
+            key.shadows = LightShadows.Soft;
+            key.transform.rotation = Quaternion.Euler(50f, 150f, 0f);
             var volume = new GameObject("Post").AddComponent<Volume>();
             volume.isGlobal = true;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -144,9 +203,9 @@ namespace Jam.Editor
             bloom.intensity.Override(0.6f);
             profile.Add<Vignette>().intensity.Override(0.4f);
             var adjust = profile.Add<ColorAdjustments>();
-            adjust.postExposure.Override(0.4f);
+            adjust.postExposure.Override(0.5f);
             adjust.contrast.Override(8f);
-            adjust.saturation.Override(12f);
+            adjust.saturation.Override(14f);
         }
     }
 }
