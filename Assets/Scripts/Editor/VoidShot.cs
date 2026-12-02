@@ -12,7 +12,7 @@ namespace Jam.Editor
     // Map legend (top row = the far side, bottom row = the player's side):
     //   floors: . stone   , planks   " dirt and grass   ^ raised ledge (+0.5 m)   s stairs up to the ledge beyond   = plank bridge
     //   walls:  T tall   B tall broken   W wall   L low   A arch   D door (exit)   P pillar
-    //   on a stone floor: F brazier   c crate   b barrel   k bush   r rubble        space: nothing (the void)
+    //   on a stone floor: F brazier   c crate   o barrel   k bush   r rubble        space: nothing (the void)
     public static class VoidShot
     {
         static readonly string[] Small =
@@ -34,7 +34,7 @@ namespace Jam.Editor
             "T.^^^..T  T..F.T",
             "T.^^^..B  T....T",
             "T.sss..TTTT.c..B",
-            "T......A......bT",
+            "T......A......oT",
             "T.c....TTTT....T",
             "B..r...T  T\"\"..T",
             "T,,,,,,T  T\"k\".L",
@@ -73,6 +73,8 @@ namespace Jam.Editor
                 bool horizontal = IsWall(At(x + 1, y)) || IsWall(At(x - 1, y));
                 float yaw = vertical && !horizontal ? 90f : 0f;
                 string floor = "Tile" + ((x + y) % 4);
+                if ("TBW".IndexOf(c) >= 0)   // cut away toward the player: low walls near, medium in the middle, tall only far
+                    c = y < h * 0.34f ? 'L' : y < h * 0.62f ? (c == 'B' ? 'b' : 'W') : c;
                 switch (c)
                 {
                     case 'T': Put("WallTall", at, yaw); break;
@@ -87,12 +89,13 @@ namespace Jam.Editor
                     case '^': Put("Raised", at); break;
                     case 's': Put("Stairs", at, 180f); break;
                     case '=': Put("Bridge", at + Vector3.up * 0.0f, 90f); break;
+                    case 'b': Put("WallBroken", at, yaw); break;
                     default:
                         Put(floor, at);
                         var top = at + Vector3.up * 0.12f;
                         if (c == 'F') { Put("Brazier", top); Fire(top + Vector3.up * 1.1f); }
                         if (c == 'c') Put("Crate", top + new Vector3(0.1f, 0f, 0.1f), rng.Next(40) - 20);
-                        if (c == 'b') Put("Barrel", top);
+                        if (c == 'o') Put("Barrel", top);
                         if (c == 'k') Put("Bush" + (1 + rng.Next(2)), top, rng.Next(360));
                         if (c == 'r') Put("Rubble", top, rng.Next(360));
                         break;
@@ -136,6 +139,7 @@ namespace Jam.Editor
             rng = new System.Random(7);
             Build(map, figures);
             Lights();
+            Master(map[0].Length, map.Length);
             var cam = new GameObject("Camera").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Palette.Hex("#2E1A30");
@@ -159,6 +163,38 @@ namespace Jam.Editor
             Debug.Log("VoidShot: " + path);
         }
 
+        // The Master watching from the void: two amber eyes far behind the level and one giant hand reaching over its far-left
+        // corner, both deep in the fog (docs/art-refs/05-level-void.png).
+        static void Master(int w, int h)
+        {
+            foreach (var sx in new[] { -1f, 1f })
+            {
+                var eye = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Object.DestroyImmediate(eye.GetComponent<Collider>());
+                eye.transform.position = new Vector3(sx * 1.6f + w * 0.08f, 3.5f, h * 0.5f + 6f);
+                eye.transform.localScale = new Vector3(0.7f, 0.32f, 0.3f);
+                eye.transform.rotation = Quaternion.Euler(0f, 0f, sx * -12f);
+                var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                m.SetColor("_BaseColor", Palette.Hex("#FFB040") * 4f);
+                var er = eye.GetComponent<Renderer>();
+                er.sharedMaterial = m;
+                er.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            var hand = Put("Assets/Art/Figures/MasterHand.fbx", new Vector3(-w * 0.55f, 5.5f, h * 0.55f));
+            if (hand != null)
+            {
+                hand.transform.localScale = Vector3.one * 5f;
+                hand.transform.rotation = Quaternion.Euler(-20f, 130f, -15f) * hand.transform.rotation;
+                var block = new MaterialPropertyBlock();   // sunk in the void's dark: dimmer than the lit level
+                foreach (var r in hand.GetComponentsInChildren<Renderer>())
+                {
+                    r.GetPropertyBlock(block);
+                    block.SetColor("_BaseColor", new Color(0.5f, 0.45f, 0.5f));
+                    r.SetPropertyBlock(block);
+                }
+            }
+        }
+
         static void Fire(Vector3 at)
         {
             var l = new GameObject("Fire").AddComponent<Light>();
@@ -168,13 +204,13 @@ namespace Jam.Editor
             l.range = 5f;
             l.shadows = LightShadows.Soft;
             l.transform.position = at;
-            var flame = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Object.DestroyImmediate(flame.GetComponent<Collider>());
-            flame.transform.position = at + Vector3.down * 0.05f;
-            flame.transform.localScale = new Vector3(0.25f, 0.35f, 0.25f);
-            var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-            m.SetColor("_BaseColor", Palette.Hex("#FFB050") * 3f);
-            flame.GetComponent<Renderer>().sharedMaterial = m;
+            var flame = new GameObject("Flame", typeof(MeshFilter), typeof(MeshRenderer));
+            flame.transform.position = at + Vector3.up * 0.05f;
+            flame.transform.localScale = new Vector3(0.55f, 0.7f, 1f);
+            flame.GetComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            var r = flame.GetComponent<MeshRenderer>();
+            r.sharedMaterial = Tavern.Flame();
+            r.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         static void Lights()

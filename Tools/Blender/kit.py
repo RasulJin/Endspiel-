@@ -433,7 +433,8 @@ def render(o, path):
     size = max(o.dimensions) or 1.0
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     scene.collection.objects.link(cam)
-    centre = Vector((0, 0, o.dimensions.z / 2))
+    bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    centre = sum(bb, Vector()) / 8
     cam.location = centre + Vector((size * 1.0, -size * 1.9, size * 0.8))
     cam.rotation_euler = (centre - cam.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam

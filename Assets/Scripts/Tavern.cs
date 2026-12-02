@@ -126,7 +126,7 @@ namespace Jam
         }
 
         // AshenGambit's flame card (Atmosphere.Fx, shape 1).
-        static Material Flame()
+        public static Material Flame()
         {
             var m = new Material(Shader.Find("AshenGambit/Fx")) { name = "Flame" };
             m.SetFloat("_Shape", 1f);
