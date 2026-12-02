@@ -13,7 +13,7 @@ namespace Jam.Editor
 
         public static void Run()
         {
-            PlayerSettings.productName = "Непослушные";
+            PlayerSettings.productName = "Pieces of Mind";
             PlayerSettings.companyName = "DungeonJam";
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
             if (!System.IO.File.Exists(ScenePath))

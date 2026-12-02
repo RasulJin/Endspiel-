@@ -1,4 +1,4 @@
-# Непослушные (Dungeon GameJam SU 2026)
+# Pieces of Mind (Dungeon GameJam SU 2026)
 
 Настольное подземелье в духе D&D на Unity 6000.6.4f1 (URP, Input System): герои-фигурки с характером не всегда слушаются. Дизайн — `docs/superpowers/specs/`, планы — `docs/superpowers/plans/`.
 
