@@ -284,12 +284,12 @@ namespace Jam
                             var front = at + new Vector3(0f, floorTop - TileH, -0.57f);
                             if (roll < 0.35)
                             {
-                                var torch = Put("Torch", front + Vector3.up * 1.35f, 180f);
+                                var torch = Put("Torch", front + Vector3.up * 1.35f, yaw);
                                 if (torch != null) torch.transform.localScale *= 1.3f;
                                 Fire(front + new Vector3(0f, 1.35f + 0.62f * 1.3f, -0.34f * 1.3f), 0.4f);   // the flame at kit.TORCH_TIP
                             }
-                            else if (roll < 0.5) Put("Banner", front + Vector3.up * 1.0f, 180f);
-                            else if (roll < 0.62) Put("Chains", front + Vector3.up * 2.2f, 180f);
+                            else if (roll < 0.5) Put("Banner", front + Vector3.up * 1.0f, yaw);
+                            else if (roll < 0.62) Put("Chains", front + Vector3.up * 2.2f, yaw);
                         }
                     }
                     continue;
@@ -374,8 +374,8 @@ namespace Jam
                     strip.name = "Edge";
                     DestroyCollider(strip);
                     strip.transform.SetParent(highlight, false);
-                    strip.transform.position = centre + new Vector3(dx * 0.45f, 0f, dy * 0.45f);
-                    strip.transform.localScale = dx != 0 ? new Vector3(0.05f, 0.02f, 0.92f) : new Vector3(0.92f, 0.02f, 0.05f);
+                    strip.transform.position = centre + new Vector3(dx * 0.36f, 0f, dy * 0.36f);
+                    strip.transform.localScale = dx != 0 ? new Vector3(0.05f, 0.02f, 0.77f) : new Vector3(0.77f, 0.02f, 0.05f);
                     var r = strip.GetComponent<Renderer>();
                     r.sharedMaterial = glowMat;
                     r.shadowCastingMode = ShadowCastingMode.Off;
