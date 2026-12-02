@@ -66,8 +66,8 @@ namespace Jam.Editor
             }
             ssao.SetActive(true);
             var settings = new SerializedObject(ssao);
-            settings.FindProperty("m_Settings.Intensity").floatValue = 0.5f;
-            settings.FindProperty("m_Settings.Radius").floatValue = 0.3f;
+            settings.FindProperty("m_Settings.Intensity").floatValue = 1.6f;
+            settings.FindProperty("m_Settings.Radius").floatValue = 0.4f;
             settings.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(renderer);
         }

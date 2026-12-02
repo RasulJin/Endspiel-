@@ -62,8 +62,9 @@ namespace Jam.Editor
             "                        ",
         };
 
-        const float Step = 0.96f, WallH = 3.2f, FigureScale = 1.3f;
+        const float Step = 0.96f, WallH = 2.4f, NearWallH = 0.25f, FigureScale = 1.65f;   // a figure ~1.4 cells tall, walls ~1.7 figures (Fable's Demeo read)
         static System.Random rng;
+        static float camYaw;   // the shot's camera yaw: walls are cut away on the side it looks from
         static Material fogMat, beamMat;
 
         static GameObject Put(string name, Vector3 at, float yaw = 0f)
@@ -72,6 +73,17 @@ namespace Jam.Editor
             if (m == null) { Debug.LogWarning("VoidShot: missing " + name); return null; }
             var go = (GameObject)PrefabUtility.InstantiatePrefab(m);
             go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f) * go.transform.rotation);
+            if (!name.Contains("/Figures/"))
+            {
+                var block = new MaterialPropertyBlock();
+                foreach (var r in go.GetComponentsInChildren<Renderer>())
+                {
+                    r.GetPropertyBlock(block);
+                    block.SetFloat("_OutlineWidth", 0.004f);
+                    block.SetFloat("_HatchStrength", 0f);
+                    r.SetPropertyBlock(block);
+                }
+            }
             return go;
         }
 
@@ -157,26 +169,37 @@ namespace Jam.Editor
                     // wall or tower: solid rock as tall as the highest floor beside it needs, faces only toward seen floor
                     float top = HighestBeside(x, y) + WallH;
                     // cut away toward the camera: a wall with floor only behind it (farther) is kept low so we see in
-                    bool nearSide = Floor(At(x, y + 1)) && !Floor(At(x, y - 1));
-                    if (nearSide) top = HighestBeside(x, y) + 0.7f;
+                    // "near" relative to where the camera looks from: floor lies beyond the wall, none on the camera's side
+                    var fwd = new Vector2(Mathf.Sin(camYaw * Mathf.Deg2Rad), Mathf.Cos(camYaw * Mathf.Deg2Rad));
+                    bool beyond = false, before = false;
+                    foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0) })
+                    {
+                        if (!Floor(At(x + dx, y + dy))) continue;
+                        float d = Vector2.Dot(new Vector2(dx, dy), fwd);
+                        if (d > 0.3f) beyond = true;
+                        if (d < -0.3f) before = true;
+                    }
+                    bool nearSide = beyond && !before;
+                    if (nearSide) top = HighestBeside(x, y) + NearWallH;
                     bool anySeen = NextToSeen(x, y) || Seen(x + 1, y + 1) || Seen(x - 1, y + 1) || Seen(x + 1, y - 1) || Seen(x - 1, y - 1);
                     if (!anySeen) { Block(at + Vector3.up * (top / 2f), new Vector3(1f, top, 1f), fogMat, "Unseen"); continue; }
-                    if (c == 'O') { var t = Put("Tower", at); if (t != null) t.transform.localScale = new Vector3(1f, top / 3.2f, 1f); }
-                    else { var m = Put("MassWall", at); if (m != null) m.transform.localScale = new Vector3(1f, top / 3.24f, 1f); }
+                    { var m = Put("MassWall", at); if (m != null) m.transform.localScale = new Vector3(1f, top / 3.24f, 1f); }   // no towers: a dungeon cut in rock has no outside
                     foreach (var (dx, dy, yawF) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
                     {
                         if (!Seen(x + dx, y + dy)) continue;
                         float floorTop = Top(x + dx, y + dy);
                         var side = at + new Vector3(dx * 0.5f, floorTop, dy * 0.5f);
                         int pick = (x * 7 + y * 3) % 6;
-                        Put(pick == 0 ? "FaceNiche" : "FaceWall" + (1 + pick % 2), side, yawF);
+                        var face = Put(nearSide ? "FaceLow" : pick == 0 ? "FaceNiche" : "FaceWall" + (1 + pick % 2), side, yawF);
+                        if (face != null) face.transform.localScale = new Vector3(1f, nearSide ? (top - floorTop) / 0.7f : WallH / 3.2f, 1f);
+                        if (nearSide) continue;   // nothing hangs on a cut-away wall
                         if (dy == -1)   // toward the player: torches, banners, chains, cobwebs
                         {
                             double roll = rng.NextDouble();
                             var front = at + new Vector3(0f, floorTop - 0.12f, -0.57f);
-                            if (roll < 0.35) { Put("Torch", front + Vector3.up * 1.5f, 180f); Fire(front + new Vector3(0f, 2.0f, -0.28f), 0.45f); }
-                            else if (roll < 0.5) Put("Banner", front + Vector3.up * 1.0f, 180f);
-                            else if (roll < 0.62) Put("Chains", front + Vector3.up * 2.2f, 180f);
+                            if (roll < 0.18) { Put("Torch", front + Vector3.up * 1.3f, 180f); Fire(front + new Vector3(0f, 1.8f, -0.28f), 0.45f, false); }
+                            else if (roll < 0.3) Put("Banner", front + Vector3.up * 0.8f, 180f);
+                            else if (roll < 0.4) Put("Chains", front + Vector3.up * 1.7f, 180f);
                         }
                     }
                     continue;
@@ -189,7 +212,7 @@ namespace Jam.Editor
                     bool alongX = IsWall(At(x + 1, y)) || IsWall(At(x - 1, y));
                     Put(c == 'K' ? "LockedDoor" : c == 'D' ? "Door" : "InnerDoor", at + Vector3.up * floorTop, alongX ? 0f : 90f);
                     var lintel = Put("MassWall", at + Vector3.up * (floorTop + 1.9f));
-                    if (lintel != null) lintel.transform.localScale = new Vector3(1f, (WallH - 1.9f) / 3.24f, 1f);
+                    if (lintel != null) lintel.transform.localScale = new Vector3(1f, Mathf.Max(0.05f, WallH - 1.9f) / 3.24f, 1f);
                     if (c == 'K')
                     {
                         var icon = Put("LockIcon", at + Vector3.up * (floorTop + WallH + 0.8f), 0f);
@@ -217,11 +240,30 @@ namespace Jam.Editor
                     if (c == 'g') Put("Gold", surface, rng.Next(360));
                     if (c == 'E') Beam(at);
                 }
-                Put("EdgeRock" + (1 + rng.Next(3)), at, rng.Next(4) * 90f);
+            }
+            // the level is cut into a chunk of rock: a ring of massif 3 cells wide round it, low on the camera's side so it never
+            // hides the play, high and ragged behind; only the ring's outer edge crumbles into the void
+            var look = new Vector2(Mathf.Sin(camYaw * Mathf.Deg2Rad), Mathf.Cos(camYaw * Mathf.Deg2Rad));
+            for (int y = -3; y < h + 3; y++)
+            for (int x = -3; x < w + 3; x++)
+            {
+                if (At(x, y) != ' ') continue;
+                int dist = 99;
+                for (int dy = -3; dy <= 3; dy++)
+                for (int dx = -3; dx <= 3; dx++)
+                    if (At(x + dx, y + dy) != ' ') dist = Mathf.Min(dist, Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)));
+                if (dist > 3) continue;
+                var at = Cell(x, y);
+                float side = Vector2.Dot(new Vector2(x - (w - 1) / 2f, y - (h - 1) / 2f).normalized, look);
+                float lump = Mathf.PerlinNoise(x * 0.31f + 3.7f, y * 0.31f + 1.3f);   // smooth, not a different height every cell
+                float top = side < -0.15f ? 0.05f + lump * 0.15f : 0.6f + lump * 2.2f - dist * 0.25f;
+                var m = Put("MassWall", at);
+                if (m != null) { m.transform.localScale = new Vector3(1f, top / 3.2f, 1f); Tint(m, Palette.Hex("#3A4450")); }
+                if (dist == 3) Put("EdgeRock" + (1 + rng.Next(3)), at, rng.Next(4) * 90f);
             }
             for (int k = 0; k < 18; k++)
             {
-                float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = w * 0.6f + (float)rng.NextDouble() * 4f;
+                float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = w * 0.6f + 4f + (float)rng.NextDouble() * 4f;
                 Put("FloatRock" + (1 + rng.Next(2)), new Vector3(Mathf.Cos(a) * r, -1f - (float)rng.NextDouble() * 3f, Mathf.Sin(a) * r * 0.75f), rng.Next(360));
             }
             foreach (var (fig, x, y, key) in figures)
@@ -259,30 +301,42 @@ namespace Jam.Editor
             string dir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Screenshots";
             Directory.CreateDirectory(dir);
             var party = new (string, int, int, bool)[] { ("Warrior", 3, 3, false), ("Thief", 2, 2, false), ("Priestess", 4, 2, false), (null, 17, 4, true), (null, 14, 6, false) };
-            Shot(Maze, MazeHeight, party, 1f, Vector3.zero, Path.Combine(dir, "level_maze.png"));
-            Shot(Maze, MazeHeight, party, 0.5f, new Vector3(-5f, 0f, -3f), Path.Combine(dir, "level_maze_close.png"));
+            // the game's view: 50 deg down, turned 28 deg, ~10 cells across, centred on the party
+            Shot(Maze, MazeHeight, party, new Vector3(-7.5f, 0.3f, -4.8f), 10f, 50f, 28f, Path.Combine(dir, "level_game.png"));
+            Shot(Maze, MazeHeight, party, new Vector3(3f, 0.8f, -1f), 11f, 50f, 28f, Path.Combine(dir, "level_game_hall.png"));
+            Shot(Maze, MazeHeight, party, Vector3.zero, 0f, 50f, 20f, Path.Combine(dir, "level_maze.png"));   // zoomed out
+            if (System.Array.IndexOf(args, "-debugtop") >= 0) Shot(Maze, MazeHeight, party, new Vector3(-8.5f, 0f, -6f), 14f, 89f, 28f, Path.Combine(dir, "debug_top.png"));
         }
 
-        static void Shot(string[] map, string[] heights, (string, int, int, bool)[] figures, float zoom, Vector3 focus, string path)
+        static void Shot(string[] map, string[] heights, (string, int, int, bool)[] figures, Vector3 focus, float distance, float pitch, float yaw, string path)
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             rng = new System.Random(7);
-            fogMat = Unlit(Palette.Hex("#0D0A12"));
+            camYaw = yaw;
+            fogMat = new Material(Shader.Find("AshenGambit/AshenLit"));   // unexplored = uncut rock: the wall tops' dark stone
+            fogMat.SetColor("_BaseColor", Palette.Hex("#1A2229"));
+            fogMat.SetFloat("_OutlineWidth", 0.004f);
+            fogMat.SetFloat("_HatchStrength", 0f);
             beamMat = Unlit(Palette.Hex("#5FE0D0") * 2.5f);
             Build(map, heights, figures);
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-debugtop") >= 0)
+                foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+                    if (r.bounds.min.x < -12.6f || r.bounds.min.z < -9.6f || r.bounds.size.y > 4f)
+                        Debug.Log($"VSOUT {r.transform.root.name} {r.name} min={r.bounds.min} size={r.bounds.size} scale={r.transform.root.localScale} rot={r.transform.root.eulerAngles}");
             Lights();
             Master(map[0].Length, map.Length);
             var cam = new GameObject("Camera").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Palette.Hex("#1E1426");
+            cam.backgroundColor = Palette.Hex("#12161E");
             cam.fieldOfView = 40f;
             cam.farClipPlane = 300f;
             cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             var bounds = new Bounds(focus, new Vector3(map[0].Length * 1.2f + 1f, 0f, map.Length * 1.2f + 1f));
             const int W = 1920, H = 1080;
             cam.aspect = (float)W / H;
-            var rot = Quaternion.Euler(52f, 15f, 0f);
-            cam.transform.SetPositionAndRotation(bounds.center + Vector3.up * 2f - rot * Vector3.forward * TableCamera.FitDistance(bounds, 40f, cam.aspect, 52f) * zoom, rot);
+            var rot = Quaternion.Euler(pitch, yaw, 0f);
+            if (distance <= 0f) distance = TableCamera.FitDistance(bounds, 40f, cam.aspect, pitch);   // 0 = fit the whole level
+            cam.transform.SetPositionAndRotation(focus - rot * Vector3.forward * distance, rot);
             var rt = new RenderTexture(W, H, 24);
             cam.targetTexture = rt;
             cam.Render(); cam.Render();
@@ -327,16 +381,17 @@ namespace Jam.Editor
             }
         }
 
-        static void Fire(Vector3 at) => Fire(at, 0.55f);
+        static void Fire(Vector3 at) => Fire(at, 0.55f, true);
 
-        static void Fire(Vector3 at, float size)
+        // warm light only as small accents: 3 m reach, shadows only from braziers
+        static void Fire(Vector3 at, float size, bool shadows)
         {
             var l = new GameObject("Fire").AddComponent<Light>();
             l.type = LightType.Point;
             l.color = Palette.Candle;
-            l.intensity = 3f;
-            l.range = 6.5f;
-            l.shadows = LightShadows.Soft;
+            l.intensity = 1.8f;
+            l.range = 3f;
+            l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
             l.transform.position = at;
             var flame = new GameObject("Flame", typeof(MeshFilter), typeof(MeshRenderer));
             flame.transform.position = at + Vector3.up * 0.05f;
@@ -350,19 +405,20 @@ namespace Jam.Editor
         static void Lights()
         {
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.Hex("#5A5878");
-            RenderSettings.ambientEquatorColor = Palette.Hex("#3E3A52");
-            RenderSettings.ambientGroundColor = Palette.AmbientGround;
+            RenderSettings.ambientSkyColor = Palette.Hex("#5C7088");
+            RenderSettings.ambientEquatorColor = Palette.Hex("#3A4856");
+            RenderSettings.ambientGroundColor = Palette.Hex("#1E242C");
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = Palette.Hex("#1E1426");
-            RenderSettings.fogDensity = 0.015f;
+            RenderSettings.fogColor = Palette.Hex("#141A22");
+            RenderSettings.fogDensity = 0.012f;
             var key = new GameObject("Key").AddComponent<Light>();
             key.type = LightType.Directional;
-            key.color = Palette.Hex("#8E9CC8");
-            key.intensity = 0.45f;
+            key.color = Palette.Hex("#A8C0E0");
+            key.intensity = 0.95f;
             key.shadows = LightShadows.Soft;
-            key.transform.rotation = Quaternion.Euler(50f, 150f, 0f);
+            key.shadowStrength = 0.6f;
+            key.transform.rotation = Quaternion.Euler(55f, 140f, 0f);
             var volume = new GameObject("Post").AddComponent<Volume>();
             volume.isGlobal = true;
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -371,11 +427,12 @@ namespace Jam.Editor
             var bloom = profile.Add<Bloom>();
             bloom.threshold.Override(1.1f);
             bloom.intensity.Override(0.6f);
-            profile.Add<Vignette>().intensity.Override(0.4f);
+            profile.Add<Vignette>().intensity.Override(0.25f);
             var adjust = profile.Add<ColorAdjustments>();
-            adjust.postExposure.Override(0.8f);
-            adjust.contrast.Override(8f);
-            adjust.saturation.Override(14f);
+            adjust.postExposure.Override(0.6f);
+            adjust.contrast.Override(6f);
+            adjust.saturation.Override(0f);
         }
+
     }
 }
