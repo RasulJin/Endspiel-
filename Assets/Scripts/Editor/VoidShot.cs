@@ -18,7 +18,7 @@ namespace Jam.Editor
     //   on a floor: F brazier   P pillar   c crate   o barrel   x bones   n candles   g gold   E exit (beam)
     public static class VoidShot
     {
-        public const string LevelPath = "Levels/level1.txt";   // shared with Tools/Blender/level.py
+        public const string LevelPath = "Assets/Resources/Levels/level1.txt";   // shared with Tools/Blender/level.py
 
         // [map] and [height] rows (top = far), [figures] lines "Model x y key|-" ("enemy" = a stand-in)
         static (string[] map, string[] heights, (string, int, int, bool)[] figures) Load(string path)

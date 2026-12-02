@@ -27,11 +27,11 @@ DIRS = [(0, -1, 0.0), (0, 1, math.pi), (1, 0, math.pi / 2), (-1, 0, -math.pi / 2
 
 def cli():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opt = {"level": os.path.join(ROOT, "Levels", "level1.txt"), "out": None}
+    opt = {"level": os.path.join(ROOT, "Assets", "Resources", "Levels", "level1.txt"), "out": None}
     for i in range(0, len(a) - 1, 2):
         opt[a[i].lstrip("-")] = a[i + 1]
     if not opt["out"]:
-        opt["out"] = os.path.splitext(opt["level"])[0] + ".blend"
+        opt["out"] = os.path.join(ROOT, "Levels", os.path.splitext(os.path.basename(opt["level"]))[0] + ".blend")
     return opt
 
 

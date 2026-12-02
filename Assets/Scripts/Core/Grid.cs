@@ -19,6 +19,8 @@ namespace Jam.Core
     {
         public readonly int Width, Height;
         readonly HashSet<Cell> blocked = new();
+        readonly HashSet<Cell> stairs = new();
+        readonly Dictionary<Cell, int> levels = new();
         static readonly (int dx, int dy)[] Steps = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
         public Grid(int width, int height) { Width = width; Height = height; }
@@ -26,13 +28,24 @@ namespace Jam.Core
         public bool InBounds(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
         public void Block(Cell c) => blocked.Add(c);
         public bool IsBlocked(Cell c) => blocked.Contains(c);
+        public void SetLevel(Cell c, int level) => levels[c] = level;
+        public int Level(Cell c) => levels.TryGetValue(c, out var l) ? l : 0;
+        public void SetStair(Cell c) => stairs.Add(c);
+        public bool IsStair(Cell c) => stairs.Contains(c);
+
+        // Same floor level, or one level apart where the lower cell is a stair.
+        bool Step(Cell a, Cell b)
+        {
+            int d = Level(b) - Level(a);
+            return d == 0 || (d == 1 && IsStair(a)) || (d == -1 && IsStair(b));
+        }
 
         public IEnumerable<Cell> Neighbours(Cell c)
         {
             foreach (var (dx, dy) in Steps)
             {
                 var n = new Cell(c.X + dx, c.Y + dy);
-                if (InBounds(n) && !IsBlocked(n)) yield return n;
+                if (InBounds(n) && !IsBlocked(n) && Step(c, n)) yield return n;
             }
         }
 
