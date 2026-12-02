@@ -318,6 +318,15 @@ def dirt(seed):
     return o
 
 
+def plinth():
+    """What a raised floor stands on: one cell of bricks 0.48 tall (one height step) with no tile on top; Unity stacks them
+    under a higher floor and puts the floor piece on top."""
+    rng = random.Random(42)
+    o = join(bricks(TILE, 0.48, TILE, rng, 0.0, "dungeon_stone"), "Plinth")
+    floor_up(o)
+    return o
+
+
 def raised():
     """A stone ledge one step up (0.5 m): a block of bricks with a tile on top; stand it where the floor rises."""
     rng = random.Random(41)
@@ -546,7 +555,7 @@ PARTS = {
     "WallLow": lambda: wall_h("WallLow", 0.48, 0.3, 13), "Pillar": pillar, "Brazier": brazier,
     "EdgeRock1": lambda: edge_rock(1), "EdgeRock2": lambda: edge_rock(2), "EdgeRock3": lambda: edge_rock(3),
     "Banner": banner, "Arch": arch,
-    "Planks": planks, "Dirt1": lambda: dirt(1), "Dirt2": lambda: dirt(2), "Raised": raised, "Stairs": stairs, "Bridge": bridge,
+    "Planks": planks, "Dirt1": lambda: dirt(1), "Dirt2": lambda: dirt(2), "Raised": raised, "Plinth": plinth, "Stairs": stairs, "Bridge": bridge,
     "HalfTall": lambda: wall_half("HalfTall", 2.0, 0.08, 101), "HalfTallBroken": lambda: wall_half("HalfTallBroken", 1.9, 0.9, 102),
     "HalfMid": lambda: wall_half("HalfMid", 0.95, 0.1, 103), "HalfMidBroken": lambda: wall_half("HalfMidBroken", 0.9, 0.45, 104),
     "HalfLow": lambda: wall_half("HalfLow", 0.5, 0.06, 105),
