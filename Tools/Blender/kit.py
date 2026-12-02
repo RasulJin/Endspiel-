@@ -14,7 +14,7 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ink_paint
-from board import box, prism, make, cut, join, chip, mat, reset, wedge
+from board import box, prism, make, cut, join, chip, mat, reset, wedge, slab
 
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "Assets", "Art", "Props")
@@ -164,10 +164,128 @@ def candle():
     return o
 
 
+def wall_h(name, height, broken, seed):
+    """A map cell's wall of bricks `height` tall on its tile (the diorama's far walls ~2 m, the cut-away near walls ~0.45 m)."""
+    rng = random.Random(seed)
+    objs = bricks(TILE, height, 0.9, rng, broken)
+    for o in objs:
+        o.data.transform(Matrix.Translation((0, 0, TILE_H)))
+    objs.append(tile(0))
+    o = join(objs, name)
+    floor_up(o)
+    return o
+
+
+def pillar():
+    """A square stone pillar 2.2 m tall with a chunky base and capital, on its tile."""
+    objs = [tile(2),
+            box((0.7, 0.7, 0.2), (0, 0, TILE_H + 0.1), "dungeon_stone", bevel=0.04, name="plinth"),
+            box((0.5, 0.5, 1.7), (0, 0, TILE_H + 0.2 + 0.85), "dungeon_light", bevel=0.05, name="shaft"),
+            box((0.72, 0.72, 0.22), (0, 0, TILE_H + 1.9 + 0.11), "dungeon_stone", bevel=0.04, name="capital")]
+    o = join(objs, "Pillar")
+    floor_up(o)
+    return o
+
+
+def rock(seed, size, name, material="dungeon_dark"):
+    """A lumpy faceted rock: an icosphere with its vertices pushed in and out."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
+    for v in bm.verts:
+        v.co *= rng.uniform(0.75, 1.15)
+    bmesh.ops.scale(bm, vec=size, verts=bm.verts)
+    return make(bm, name, material)
+
+
+def edge_rock(seed):
+    """What hangs under one cell at the diorama's edge (after docs/art-refs/05-level-void.png): chunky stone blocks stacked
+    downward, each layer smaller and shifted, 0.6-1.6 m deep. Its top is flush with the tiles' sole: z = 0 is its top."""
+    rng = random.Random(seed)
+    objs, z, w = [], 0.0, CELL
+    layers = rng.randint(2, 4)
+    for k in range(layers):
+        h = rng.uniform(0.3, 0.45)
+        for _ in range(rng.randint(1, 3)):
+            bw, bd = rng.uniform(0.35, 0.6) * w / CELL, rng.uniform(0.35, 0.6) * w / CELL
+            x = rng.uniform(-(w - bw) / 2, (w - bw) / 2)
+            y = rng.uniform(-(w - bd) / 2, (w - bd) / 2)
+            objs.append(box((bw, bd, h), (x, y, z - h / 2), "dungeon_stone" if k == 0 else "dungeon_dark", bevel=0.04,
+                            rot=(0, 0, rng.uniform(-0.1, 0.1)), name="block"))
+        if k == 0:
+            objs.append(box((CELL * 0.98, CELL * 0.98, h * 0.8), (0, 0, -h * 0.4), "dungeon_stone", bevel=0.05, name="crust"))
+        z -= h
+        w *= 0.7
+    return join(objs, "EdgeRock%d" % seed)
+
+
+def banner():
+    """A red cloth banner 1.1 m long with a ragged hem and a gear sigil, on a short iron rod (hang it on a wall's face)."""
+    rng = random.Random(4)
+    pts = [(-0.25, 0), (0.25, 0), (0.25, -0.9)] + [(0.25 - 0.1 * i, -0.9 - (0.12 if i % 2 else 0.0) - rng.uniform(0, 0.04)) for i in range(1, 5)] + [(-0.25, -0.9)]
+    cloth = slab(pts, (0, 0, 1.15), (1, 0, 0), (0, 0, 1), (0, -1, 0), 0.025)
+    cloth.data.materials.clear(); cloth.data.materials.append(mat("banner_red"))
+    rod = box((0.64, 0.05, 0.05), (0, -0.01, 1.17), "iron", name="rod")
+    sig = prism(8, 0.1, 0.02, (0, 0, 0), "sigil", name="sigil")
+    sig.data.transform(Matrix.Translation((0, -0.03, 0.75)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+    o = join([cloth, rod, sig], "Banner")
+    floor_up(o)
+    return o
+
+
+def arch():
+    """An open stone archway filling one cell of an inner wall: two jambs and a round arch of blocks, 1.5 m tall."""
+    objs = []
+    for sx in (-1, 1):
+        for k in range(4):
+            objs.append(box((0.24, 0.5, 0.24), (sx * 0.36, 0, TILE_H + 0.12 + k * 0.25), "dungeon_stone", bevel=0.03, name="jamb"))
+    for k in range(7):
+        a = math.pi * k / 6
+        objs.append(box((0.22, 0.5, 0.18), (0.36 * math.cos(a), 0, TILE_H + 1.05 + 0.3 * math.sin(a)), "dungeon_light",
+                        bevel=0.03, rot=(0, -(a - math.pi / 2), 0), name="arch"))
+    objs.append(tile(3))
+    o = join(objs, "Arch")
+    floor_up(o)
+    return o
+
+
+def cone_rock(rng, depth):
+    bm = bmesh.new()
+    n = 7
+    top = [bm.verts.new((0.5 * math.cos(2 * math.pi * i / n) * rng.uniform(0.85, 1.05), 0.5 * math.sin(2 * math.pi * i / n) * rng.uniform(0.85, 1.05), -0.35)) for i in range(n)]
+    mid = [bm.verts.new((0.32 * math.cos(2 * math.pi * i / n + 0.3) * rng.uniform(0.7, 1.1), 0.32 * math.sin(2 * math.pi * i / n + 0.3) * rng.uniform(0.7, 1.1), -depth * 0.55)) for i in range(n)]
+    tip = bm.verts.new((rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), -depth))
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((top[i], top[j], mid[j], mid[i]))
+        bm.faces.new((mid[i], mid[j], tip))
+    bm.faces.new(top[::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return make(bm, "cone", "dungeon_dark")
+
+
+def brazier():
+    """An iron fire bowl on three legs, 1.1 m, coals on top (Unity puts the flame and light at its top)."""
+    objs = [prism(8, 0.32, 0.22, (0, 0, 0.8), "iron", top=0.42, name="bowl"),
+            prism(8, 0.34, 0.06, (0, 0, 0.98), "rust", top=0.3, name="coals")]
+    for k in range(3):
+        a = 2 * math.pi * k / 3
+        objs.append(box((0.07, 0.07, 0.9), (0.24 * math.cos(a), 0.24 * math.sin(a), 0.42), "iron", rot=(0.15 * math.sin(a), -0.15 * math.cos(a), 0), name="leg"))
+    objs.append(prism(6, 0.12, 0.05, (0, 0, 0.55), "iron", name="ring"))
+    o = join(objs, "Brazier")
+    floor_up(o)
+    return o
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
     "Door": door, "Table": table, "Candle": candle,
+    "WallTall": lambda: wall_h("WallTall", 2.0, 0.2, 11), "WallTallBroken": lambda: wall_h("WallTallBroken", 1.7, 0.7, 12),
+    "WallLow": lambda: wall_h("WallLow", 0.48, 0.3, 13), "Pillar": pillar, "Brazier": brazier,
+    "EdgeRock1": lambda: edge_rock(1), "EdgeRock2": lambda: edge_rock(2), "EdgeRock3": lambda: edge_rock(3),
+    "Banner": banner, "Arch": arch,
+    "FloatRock1": lambda: rock(21, (0.35, 0.3, 0.28), "FloatRock1"), "FloatRock2": lambda: rock(22, (0.6, 0.45, 0.4), "FloatRock2"),
 }
 
 
