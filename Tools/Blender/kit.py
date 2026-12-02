@@ -625,10 +625,11 @@ def inner_door(name, locked):
             objs.append(box((0.22, 0.8, 0.45), (sx * 0.39, 0, 0.23 + k * 0.46), "wall_face_light" if k % 2 else "wall_face", bevel=0.035, name="jamb"))
     objs.append(box((CELL, 0.8, 0.34), (0, 0, 1.75), "wall_face_light", bevel=0.035, name="lintel"))
     objs.append(box((CELL, CELL, 0.02), (0, 0, 1.93), "wall_top", name="top"))
-    objs.append(box((0.56, 0.04, 1.56), (0, 0.06, 0.78), "door_glow", name="glow"))   # the light behind the planks
-    for lx in (-0.14, 0.14):   # two leaves
+    objs.append(box((0.56, 0.03, 1.56), (0, 0, 0.78), "door_glow", name="glow"))   # the light between the two plank skins
+    for lx in (-0.14, 0.14):   # two leaves, planked on both faces so it reads as a door from either side
         for p in range(3):
-            objs.append(box((0.085, 0.08, 1.54), (lx - 0.09 + p * 0.09, -0.02, 0.78), "door_wood", bevel=0.008, name="plank"))
+            for yy in (-0.045, 0.045):
+                objs.append(box((0.085, 0.05, 1.54), (lx - 0.09 + p * 0.09, yy, 0.78), "door_wood", bevel=0.008, name="plank"))
         for a in (1, -1):
             objs.append(box((0.05, 0.1, 1.6), (lx, -0.07, 0.78), "door_brace", rot=(0, a * 0.17, 0), name="brace"))
         for z in (0.12, 1.44):

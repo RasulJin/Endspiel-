@@ -21,6 +21,7 @@ from board import reset
 
 ROOT = kit.ROOT
 STEP, WALL_H, FIG_SCALE = 0.96, 3.2, 1.3
+SPOTS = {}   # name -> (world point, the direction to look from) noted while assembling, for --inspect close-ups
 DIRS = [(0, -1, 0.0), (0, 1, math.pi), (1, 0, math.pi / 2), (-1, 0, -math.pi / 2)]   # neighbour, turn of a part whose front is -Y
 
 
@@ -245,6 +246,21 @@ def assemble(path):
                 half = not by_door and not caved and raw(x, y) != " " and 3 <= kind < 6
                 broken = not caved and not half and 6 <= kind < 9
                 ft = high_beside(x, y)
+                if half and "half" not in SPOTS:
+                    for dx, dy, _ in DIRS:
+                        if floor(at_(x + dx, y + dy)):
+                            SPOTS["half"] = (Vector(cell(x, y, ft + 0.6)), Vector((dx, dy, 0)))
+                            break
+                if broken and "broken" not in SPOTS:
+                    for dx, dy, _ in DIRS:
+                        if floor(at_(x + dx, y + dy)):
+                            SPOTS["broken"] = (Vector(cell(x, y, ft + 1.4)), Vector((dx, dy, 0)))
+                            break
+                if caved and "caved" not in SPOTS:
+                    for dx, dy, _ in DIRS:
+                        if floor(at_(x + dx, y + dy)):
+                            SPOTS["caved"] = (Vector(cell(x, y, ft + 0.8)), Vector((dx, dy, 0)))
+                            break
                 if half:   # broken down to chest height: the floor beyond shows over it
                     P.put("HalfWall%d" % (1 + (x + y) % 2), cell(x, y, ft - 0.12), (x * 5 + y) % 4 * math.pi / 2, "Walls")
                     continue
@@ -263,7 +279,8 @@ def assemble(path):
                         continue
                     mk = (x * 5 + y * 3 + dx + 2 * dy) % 5
                     P.put("MerlonsBroken%d" % (1 + mk % 2) if broken or mk == 4 else "Merlons%d" % (1 + mk % 3), cell(x, y, t), turn, "Walls")
-                    if n == " ":
+                    if n == " ":   # the level's outer side, toward the void: faced too, so no bare slab shows
+                        P.put("FaceWall%d" % (1 + (x + y) % 2), (cell(x, y)[0] + dx * 0.5, cell(x, y)[1] + dy * 0.5, 0.12), turn, "Walls", scale_z=(t - 0.12) / 3.2)
                         continue
                     fz = top(x + dx, y + dy)
                     pick = (x * 7 + y * 3) % 6
@@ -272,6 +289,7 @@ def assemble(path):
                     if (x * 11 + y * 7 + dx * 3 + dy) % 4 == 0:   # about one face in four gets a torch
                         base = Vector((cell(x, y)[0] + dx * 0.58, cell(x, y)[1] + dy * 0.58, fz + 1.35))
                         P.put("Torch", base, turn, "Torches", scale=1.3)
+                        SPOTS.setdefault("torch", (base.copy(), Vector((dx, dy, 0))))
                         tip = Matrix.Rotation(turn, 3, "Z") @ (Vector(kit.TORCH_TIP) * 1.3)
                         flame(base + tip, 0.3, P, hot, warm)
                 continue
@@ -382,6 +400,32 @@ def stage(w, h):
     return cams
 
 
+def inspect(w, h):
+    """Close-ups for checking the level by eye: fixed places on level 1 and the spots noted while assembling."""
+    def cellp(x, y, z):
+        return Vector((x - (w - 1) / 2, y - (h - 1) / 2, z))
+    shots = [("01_start", cellp(3, 2.5, 0.8), 30, 32, 6.0), ("02_corridor", cellp(9, 2.5, 0.8), -70, 25, 5.0),
+             ("03_hall_door", cellp(12, 2.5, 1.2), 90, 12, 4.0), ("04_stairs", cellp(2.5, 7.5, 1.0), 10, 28, 5.0),
+             ("05_gallery", cellp(5, 12, 1.5), -140, 35, 7.0), ("06_balcony_edge", cellp(16, 8.6, 0.8), 15, 30, 6.0),
+             ("07_locked_door", cellp(17, 11.7, 1.8), 0, 10, 4.2), ("08_vault", cellp(17.5, 14.5, 2.2), 200, 40, 7.0),
+             ("09_crypt", cellp(3.5, 14.5, 1.5), 160, 40, 6.5), ("10_rock_edge", cellp(0, 0, 0.5), 45, 12, 9.0),
+             ("11_hall", cellp(16.5, 4, 0.8), 210, 30, 7.0), ("12_exit_beam", cellp(17, 16, 2.5), 160, 25, 9.0)]
+    for name, (p, d) in SPOTS.items():
+        yaw = math.degrees(math.atan2(-d.x, -d.y)) + 180   # stand on the floor side, look at the wall
+        shots.append(("20_" + name, p, yaw + 20, 15, 3.0 if name == "torch" else 4.0))
+    cams = {}
+    for name, target, yaw, pitch, dist in shots:
+        cam = bpy.data.objects.new(name, bpy.data.cameras.new(name))
+        cam.data.lens = 28
+        cam.data.clip_start = max(0.1, dist - 3.0)   # see through walls between the camera and the subject (cut-away view)
+        bpy.data.collections["Lights"].objects.link(cam)
+        p, yw = math.radians(pitch), math.radians(yaw)
+        cam.location = target + Vector((-math.sin(yw) * math.cos(p), -math.cos(yw) * math.cos(p), math.sin(p))) * dist
+        cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cams[name] = cam
+    return cams
+
+
 def main():
     opt = cli()
     reset()
@@ -393,8 +437,13 @@ def main():
     mods = collection("Modules", hide=True)   # one of each part, out of view, to reuse when editing by hand
     for name, me in lib.items():
         mods.objects.link(bpy.data.objects.new(name, me))
-    bpy.ops.wm.save_as_mainfile(filepath=opt["out"])
+    if "--inspect" not in sys.argv:
+        bpy.ops.wm.save_as_mainfile(filepath=opt["out"])
     renders = os.path.join(os.path.dirname(opt["out"]), "renders")
+    if "--inspect" in sys.argv:
+        cams = inspect(w, h)
+        renders = os.path.join(renders, "inspect")
+        bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = 960, 540
     os.makedirs(renders, exist_ok=True)
     for name, cam in cams.items():
         bpy.context.scene.camera = cam

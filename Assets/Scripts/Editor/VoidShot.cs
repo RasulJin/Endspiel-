@@ -220,6 +220,12 @@ namespace Jam.Editor
                         }
                     foreach (var (dx, dy, yawF) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
                     {
+                        if (At(x + dx, y + dy) == ' ')   // the level's outer side, toward the void: faced too, so no bare slab shows
+                        {
+                            var outer = Put("FaceWall" + (1 + (x + y) % 2), at + new Vector3(dx * 0.5f, 0.12f, dy * 0.5f), yawF);
+                            if (outer != null) ScaleUp(outer, (top - 0.12f) / 3.2f);
+                            continue;
+                        }
                         if (!Seen(x + dx, y + dy)) continue;
                         float floorTop = Top(x + dx, y + dy);
                         var side = at + new Vector3(dx * 0.5f, floorTop, dy * 0.5f);
