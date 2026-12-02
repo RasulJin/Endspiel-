@@ -114,7 +114,23 @@ namespace Jam.Editor
         static void Build(string[] map, string[] heights, (string fig, int x, int y, bool key)[] figures)
         {
             int w = map[0].Length, h = map.Length;
-            char At(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? ' ' : map[h - 1 - y][x];
+            char Raw(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? ' ' : map[h - 1 - y][x];
+            // void cells walled in on all sides (deep inside thick walls) are solid rock, not holes
+            var outside = new bool[w + 2, h + 2];
+            var flood = new Queue<(int, int)>();
+            outside[0, 0] = true; flood.Enqueue((-1, -1));
+            while (flood.Count > 0)
+            {
+                var (fx, fy) = flood.Dequeue();
+                foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0) })
+                {
+                    int nx = fx + dx, ny = fy + dy;
+                    if (nx < -1 || ny < -1 || nx > w || ny > h || outside[nx + 1, ny + 1] || Raw(nx, ny) != ' ') continue;
+                    outside[nx + 1, ny + 1] = true;
+                    flood.Enqueue((nx, ny));
+                }
+            }
+            char At(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? ' ' : Raw(x, y) == ' ' && !outside[x + 1, y + 1] ? 'T' : Raw(x, y);
             int Lvl(int x, int y) => heights == null || x < 0 || y < 0 || x >= w || y >= h || !char.IsDigit(heights[h - 1 - y][x]) ? 0 : heights[h - 1 - y][x] - '0';
             float Top(int x, int y) => 0.12f + Step * Lvl(x, y);
             bool Floor(char c) => c != ' ' && !IsWall(c);
@@ -160,7 +176,7 @@ namespace Jam.Editor
                     bool nearSide = Floor(At(x, y + 1)) && !Floor(At(x, y - 1));
                     if (nearSide) top = HighestBeside(x, y) + 0.7f;
                     bool anySeen = NextToSeen(x, y) || Seen(x + 1, y + 1) || Seen(x - 1, y + 1) || Seen(x + 1, y - 1) || Seen(x - 1, y - 1);
-                    if (!anySeen) { Block(at + Vector3.up * (top / 2f), new Vector3(1f, top, 1f), fogMat, "Unseen"); continue; }
+                    if (!anySeen && Raw(x, y) != ' ') { Block(at + Vector3.up * (top / 2f), new Vector3(1f, top, 1f), fogMat, "Unseen"); continue; }   // solid rock inside thick walls is just wall
                     // caved in: the corner pieces (no towers — the user found them odd) and about one wall in eight, never
                     // next to a door; a caved-in wall is a heap of masonry, with a pile of its blocks on the floor beside it
                     bool byDoor = IsDoor(At(x + 1, y)) || IsDoor(At(x - 1, y)) || IsDoor(At(x, y + 1)) || IsDoor(At(x, y - 1));
@@ -174,7 +190,9 @@ namespace Jam.Editor
                         continue;
                     }
                     { var m = Put("MassWall", at); if (m != null) m.transform.localScale = new Vector3(1f, top / 3.24f, 1f); }
-                    Put("WallCap" + (1 + rng.Next(4)), at + Vector3.up * top, rng.Next(2) * 180f);   // the wall's own top course, worn uneven
+                    // the top: coping and battlements only along edges that look out; the rest of the top is plain dark rock
+                    foreach (var (dx, dy, yawM) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
+                        if (!IsWall(At(x + dx, y + dy))) Put("Merlons" + (1 + rng.Next(3)), at + Vector3.up * top, yawM);
                     foreach (var (dx, dy, yawF) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
                     {
                         if (!Seen(x + dx, y + dy)) continue;

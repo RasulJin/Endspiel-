@@ -523,6 +523,20 @@ def mass(name, height):
     return join(objs, name)
 
 
+def zigzag(z):
+    """A carved band across a face at height z: a flat strip with a row of triangles pointing alternately up and down."""
+    objs = [box((CELL, 0.1, 0.22), (0, -0.07, z), "wall_trim", name="band")]
+    n = 6
+    for k in range(n):
+        x = -CELL / 2 + CELL / n * (k + 0.5)
+        up = k % 2 == 0
+        tri = slab([(-0.08, -0.08 if up else 0.08), (0.08, -0.08 if up else 0.08), (0, 0.08 if up else -0.08)],
+                   (x, -0.12, z), (1, 0, 0), (0, 0, 1), (0, -1, 0), 0.03)
+        tri.data.materials.clear(); tri.data.materials.append(mat("wall_face_light"))
+        objs.append(tri)
+    return objs
+
+
 def face(name, height, seed):
     """The face of a wall cell toward the floor: big dressed stone blocks in courses ~0.42 high with dark joints, a plinth
     along the foot and a cornice along the top. It covers one cell's side (1 m wide) and stands 0.06 proud of the mass,
@@ -544,6 +558,7 @@ def face(name, height, seed):
         z += h
         course += 1
     objs.append(box((CELL, 0.14, 0.16), (0, -0.06, height - 0.08), "wall_trim", bevel=0.02, name="cornice"))
+    objs += zigzag(height * 0.34)
     return join(objs, name)
 
 
@@ -561,23 +576,33 @@ def stairs_tall():
 
 
 def inner_door(name, locked):
-    """A door in a wall cell between two zones: a heavy wooden leaf in a square stone frame that fills the cell's width,
-    1.9 m tall like the wall masses; `locked` adds iron cross bars and a big brass padlock."""
+    """A door in a wall cell between two zones: two leaves of upright planks, each crossed by an X of darker braces, with
+    warm light glowing through the gaps between the planks; iron studs at the brace ends; set back 0.15 m in a thick
+    square frame of big chamfered stone blocks (two jamb stacks and a lintel), 1.9 m like the wall masses. `locked` adds
+    two iron straps across both leaves and a big brass padlock where they meet."""
     objs = []
-    for sx in (-1, 1):
-        objs.append(box((0.2, 0.7, 1.9), (sx * 0.4, 0, 0.95), "wall_face", bevel=0.02, name="jamb"))
-    objs.append(box((CELL, 0.7, 0.3), (0, 0, 1.75), "wall_face", bevel=0.02, name="lintel"))
-    objs.append(box((CELL, CELL, 0.02), (0, 0, 1.91), "wall_top", name="top"))
-    objs.append(box((0.6, 0.1, 1.6), (0, 0, 0.8), "wood_plank", bevel=0.01, name="leaf"))
-    for z in (0.35, 1.2):
-        objs.append(box((0.62, 0.14, 0.06), (0, 0, z), "iron", name="band"))
-    objs.append(box((0.07, 0.16, 0.07), (0.2, 0, 0.85), "brass", name="handle"))
+    for sx in (-1, 1):   # jambs: stacked big blocks
+        for k in range(4):
+            objs.append(box((0.22, 0.8, 0.45), (sx * 0.39, 0, 0.23 + k * 0.46), "wall_face_light" if k % 2 else "wall_face", bevel=0.035, name="jamb"))
+    objs.append(box((CELL, 0.8, 0.34), (0, 0, 1.75), "wall_face_light", bevel=0.035, name="lintel"))
+    objs.append(box((CELL, CELL, 0.02), (0, 0, 1.93), "wall_top", name="top"))
+    objs.append(box((0.56, 0.04, 1.56), (0, 0.06, 0.78), "door_glow", name="glow"))   # the light behind the planks
+    for lx in (-0.14, 0.14):   # two leaves
+        for p in range(3):
+            objs.append(box((0.085, 0.08, 1.54), (lx - 0.09 + p * 0.09, -0.02, 0.78), "door_wood", bevel=0.008, name="plank"))
+        for a in (1, -1):
+            objs.append(box((0.05, 0.1, 1.6), (lx, -0.07, 0.78), "door_brace", rot=(0, a * 0.17, 0), name="brace"))
+        for z in (0.12, 1.44):
+            objs.append(box((0.27, 0.1, 0.07), (lx, -0.07, z), "door_brace", name="rail"))
+        for (dx, z) in ((-0.1, 0.12), (0.1, 0.12), (-0.1, 1.44), (0.1, 1.44)):
+            objs.append(box((0.03, 0.12, 0.03), (lx + dx, -0.09, z), "iron", name="stud"))
     if locked:
-        for a in (0.9, -0.9):
-            objs.append(box((0.06, 0.16, 1.5), (0, 0, 0.8), "iron", rot=(0, a * 0.42, 0), name="bar"))
-        objs.append(box((0.22, 0.2, 0.2), (0, -0.12, 0.8), "brass", bevel=0.02, name="padlock"))
-        objs.append(prism(8, 0.08, 0.06, (0, 0, 0), "brass_dark", name="shackle"))
-        objs[-1].data.transform(Matrix.Translation((0, -0.12, 0.93)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+        for z in (0.5, 1.05):
+            objs.append(box((0.6, 0.12, 0.08), (0, -0.1, z), "iron", name="strap"))
+        objs.append(box((0.2, 0.14, 0.18), (0, -0.16, 0.78), "brass", bevel=0.02, name="padlock"))
+        sh = prism(8, 0.07, 0.05, (0, 0, 0), "brass_dark", name="shackle")
+        sh.data.transform(Matrix.Translation((0, -0.16, 0.9)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+        objs.append(sh)
     o = join(objs, name)
     floor_up(o)
     return o
@@ -703,24 +728,20 @@ def lock_icon():
     return join(objs, "LockIcon")
 
 
-def wall_cap(seed):
-    """The top course of a wall cell, laid as part of the wall: two rows of the same big dressed blocks as the faces
-    (0.36 m courses, 0.35-0.5 wide, 3 cm joints), square to the wall and flush with its edges — nothing askew or loose.
-    It is worn, not tidy: each block sits up to 0.14 m lower than the next and about one in six is missing, leaving a
-    notch down to the dark core. Origin on the wall's top surface (the mass under it); it adds 0.36 m."""
+def merlons(seed):
+    """One open edge of a wall's top (along -Y): a strip of lighter coping stone 0.36 m deep jutting 6 cm past the wall's
+    face, and on it four square blocks 0.24 m wide in a steady rhythm, alternately tall (0.3) and low (0.12), chamfered;
+    now and then one broken to a stump. Unity puts one on each edge of a wall cell that looks onto floor or void, so the
+    rest of the wall's top stays plain dark rock. Origin on the wall's top, at the cell's centre."""
     rng = random.Random(seed)
-    objs = [box((CELL - 0.04, CELL - 0.04, 0.12), (0, 0, 0.06), "wall_trim", name="core")]   # the dark core the notches show
-    for yy in (-0.25, 0.25):
-        x = -CELL / 2 - (0.2 if yy > 0 else 0.0)
-        while x < CELL / 2 - 0.04:
-            w = rng.uniform(0.35, 0.5)
-            u0, u1 = max(x, -CELL / 2), min(x + w, CELL / 2)
-            if u1 - u0 > 0.1 and rng.random() > 0.16:
-                h = 0.36 - rng.choice((0.0, 0.0, 0.04, 0.09, 0.14))
-                objs.append(box((u1 - u0 - 0.03, 0.47, h - 0.02), ((u0 + u1) / 2, yy, h / 2), "wall_face_light" if rng.random() < 0.25 else "wall_face",
-                                bevel=0.02, name="block"))
-            x += w
-    return join(objs, "WallCap%d" % seed)
+    objs = [box((CELL, 0.42, 0.12), (0, -CELL / 2 + 0.15, 0.06), "coping", bevel=0.025, name="coping")]
+    n = 4
+    for k in range(n):
+        x = -CELL / 2 + CELL / n * (k + 0.5)
+        tall = k % 2 == 0
+        h = (0.3 if tall else 0.12) * (0.4 if rng.random() < 0.12 else 1.0)
+        objs.append(box((CELL / n - 0.02, 0.24, h), (x, -CELL / 2 + 0.12, 0.12 + h / 2), "wall_face_light" if tall else "wall_face", bevel=0.025, name="merlon"))
+    return join(objs, "Merlons%d" % seed)
 
 
 def ruin(name, height, seed):
@@ -784,7 +805,7 @@ PARTS = {
     "FaceTall1": lambda: face("FaceTall1", 1.9, 201), "FaceTall2": lambda: face("FaceTall2", 1.9, 202), "FaceLow": lambda: face("FaceLow", 0.7, 203),
     "MassWall": lambda: mass("MassWall", WALL_H), "FaceWall1": lambda: face("FaceWall1", WALL_H, 211), "FaceWall2": lambda: face("FaceWall2", WALL_H, 212),
     "FaceNiche": lambda: face_niche("FaceNiche", WALL_H, 213), "Tower": tower, "Cobweb": cobweb, "Candles": candles, "Gold": gold, "LockIcon": lock_icon,
-    "WallCap1": lambda: wall_cap(1), "WallCap2": lambda: wall_cap(2), "WallCap3": lambda: wall_cap(3), "WallCap4": lambda: wall_cap(4),
+    "Merlons1": lambda: merlons(1), "Merlons2": lambda: merlons(2), "Merlons3": lambda: merlons(3),
     "Ruin1": lambda: ruin("Ruin1", 2.2, 301), "Ruin2": lambda: ruin("Ruin2", 1.4, 302), "RubblePile": rubble_pile,
     "Torch": torch, "Bones": bones, "Puddle": puddle_tile, "Chains": chains,
     "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,

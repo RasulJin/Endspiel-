@@ -56,5 +56,9 @@
   "wall_top": "#1E1C26",
   "wall_face": "#4C4A58",
   "wall_face_light": "#5E5C6C",
-  "wall_trim": "#3A3846"
+  "wall_trim": "#3A3846",
+  "door_wood": "#9A6A3C",
+  "door_brace": "#5E3A22",
+  "door_glow": "#FFC860",
+  "coping": "#6A6474"
 }
