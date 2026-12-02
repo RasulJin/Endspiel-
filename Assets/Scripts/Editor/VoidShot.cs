@@ -193,7 +193,15 @@ namespace Jam.Editor
                     // caved in: the corner pieces (no towers — the user found them odd) and about one wall in eight, never
                     // next to a door; a caved-in wall is a heap of masonry, with a pile of its blocks on the floor beside it
                     bool byDoor = IsDoor(At(x + 1, y)) || IsDoor(At(x - 1, y)) || IsDoor(At(x, y + 1)) || IsDoor(At(x, y - 1));
-                    bool caved = !byDoor && (c == 'O' || ((x * 73856093) ^ (y * 19349663)) % 8 == 0);
+                    int kind = (((x * 73856093) ^ (y * 19349663)) % 20 + 20) % 20;   // same hash and split as Tools/Blender/level.py
+                    bool caved = !byDoor && (c == 'O' || kind < 3);
+                    bool half = !byDoor && !caved && Raw(x, y) != ' ' && kind >= 3 && kind < 6;
+                    bool broken = !caved && !half && kind >= 6 && kind < 9;
+                    if (half)
+                    {
+                        Put("HalfWall" + (1 + (x + y) % 2), at + Vector3.up * (HighestBeside(x, y) - 0.12f), (x * 5 + y) % 4 * 90f);
+                        continue;
+                    }
                     if (caved)
                     {
                         float floorTop = HighestBeside(x, y);
@@ -205,14 +213,18 @@ namespace Jam.Editor
                     { var m = Put("MassWall", at); if (m != null) ScaleUp(m, top / 3.24f); }
                     // the top: coping and battlements only along edges that look out; the rest of the top is plain dark rock
                     foreach (var (dx, dy, yawM) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
-                        if (!IsWall(At(x + dx, y + dy))) Put("Merlons" + (1 + rng.Next(3)), at + Vector3.up * top, yawM);
+                        if (!IsWall(At(x + dx, y + dy)))
+                        {
+                            int mk = ((x * 5 + y * 3 + dx + 2 * dy) % 5 + 5) % 5;
+                            Put(broken || mk == 4 ? "MerlonsBroken" + (1 + mk % 2) : "Merlons" + (1 + mk % 3), at + Vector3.up * top, yawM);
+                        }
                     foreach (var (dx, dy, yawF) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
                     {
                         if (!Seen(x + dx, y + dy)) continue;
                         float floorTop = Top(x + dx, y + dy);
                         var side = at + new Vector3(dx * 0.5f, floorTop, dy * 0.5f);
                         int pick = (x * 7 + y * 3) % 6;
-                        Put(pick == 0 ? "FaceNiche" : "FaceWall" + (1 + pick % 2), side, yawF);
+                        Put(broken ? "FaceBroken" + (1 + pick % 2) : pick == 0 ? "FaceNiche" : "FaceWall" + (1 + pick % 2), side, yawF);
                         if (dy == -1)   // toward the player: torches, banners, chains, cobwebs
                         {
                             double roll = rng.NextDouble();

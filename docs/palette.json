@@ -60,5 +60,8 @@
   "door_wood": "#9A6A3C",
   "door_brace": "#5E3A22",
   "door_glow": "#FFC860",
-  "coping": "#6A6474"
+  "coping": "#6A6474",
+  "wall_face_dark": "#3E3C4A",
+  "wall_face_warm": "#5A5058",
+  "wall_grime": "#34323C"
 }

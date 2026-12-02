@@ -240,8 +240,14 @@ def assemble(path):
                 continue
             if wall(c) and not door(c):
                 by_door = any(door(at_(x + dx, y + dy)) for dx, dy, _ in DIRS)
-                caved = not by_door and (c == "O" or int32(int32(x * 73856093) ^ int32(y * 19349663)) % 8 == 0)
+                kind = int32(int32(x * 73856093) ^ int32(y * 19349663)) % 20   # same hash and split as VoidShot.cs
+                caved = not by_door and (c == "O" or kind < 3)
+                half = not by_door and not caved and raw(x, y) != " " and 3 <= kind < 6
+                broken = not caved and not half and 6 <= kind < 9
                 ft = high_beside(x, y)
+                if half:   # broken down to chest height: the floor beyond shows over it
+                    P.put("HalfWall%d" % (1 + (x + y) % 2), cell(x, y, ft - 0.12), (x * 5 + y) % 4 * math.pi / 2, "Walls")
+                    continue
                 if caved:
                     P.put("Ruin1" if (x + y) % 2 else "Ruin2", cell(x, y, ft - 0.12), (x * 3 + y) % 4 * math.pi / 2, "Walls")
                     for dx, dy, _ in DIRS:
@@ -255,12 +261,14 @@ def assemble(path):
                     n = at_(x + dx, y + dy)
                     if wall(n):
                         continue
-                    P.put("Merlons%d" % (1 + (x * 5 + y * 3 + dx + 2 * dy) % 3), cell(x, y, t), turn, "Walls")
+                    mk = (x * 5 + y * 3 + dx + 2 * dy) % 5
+                    P.put("MerlonsBroken%d" % (1 + mk % 2) if broken or mk == 4 else "Merlons%d" % (1 + mk % 3), cell(x, y, t), turn, "Walls")
                     if n == " ":
                         continue
                     fz = top(x + dx, y + dy)
                     pick = (x * 7 + y * 3) % 6
-                    P.put("FaceNiche" if pick == 0 else "FaceWall%d" % (1 + pick % 2), (cell(x, y)[0] + dx * 0.5, cell(x, y)[1] + dy * 0.5, fz), turn, "Walls")
+                    part = "FaceBroken%d" % (1 + pick % 2) if broken else "FaceNiche" if pick == 0 else "FaceWall%d" % (1 + pick % 2)
+                    P.put(part, (cell(x, y)[0] + dx * 0.5, cell(x, y)[1] + dy * 0.5, fz), turn, "Walls")
                     if (x * 11 + y * 7 + dx * 3 + dy) % 4 == 0:   # about one face in four gets a torch
                         base = Vector((cell(x, y)[0] + dx * 0.58, cell(x, y)[1] + dy * 0.58, fz + 1.35))
                         P.put("Torch", base, turn, "Torches", scale=1.3)

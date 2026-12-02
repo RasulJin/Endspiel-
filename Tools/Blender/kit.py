@@ -543,27 +543,60 @@ def zigzag(z):
     return objs
 
 
-def face(name, height, seed):
-    """The face of a wall cell toward the floor: big dressed stone blocks in courses ~0.42 high with dark joints, a plinth
-    along the foot and a cornice along the top. It covers one cell's side (1 m wide) and stands 0.06 proud of the mass,
-    its back on y = 0 and its front toward -Y (Blender); Unity places it on the side facing the floor."""
+def stone_mat(rng, z=1.0, height=3.0):
+    """A block's colour: four stone tones mixed, darker toward the floor (damp and grime in the lowest courses)."""
+    if z < 0.5 and rng.random() < 0.6:
+        return "wall_grime"
+    r = rng.random()
+    return "wall_face_light" if r < 0.2 else "wall_face_dark" if r < 0.42 else "wall_face_warm" if r < 0.6 else "wall_face"
+
+
+def stone(size, at, rng, material, rot=(0, 0, 0), name="stone", rough=0.018):
+    """A hand-cut block, not a toy brick: a chamfered box (chamfer 1.5-4 cm, different on every block) whose corners are
+    each pushed a little off square, so no two blocks match and their faces are not quite flat."""
+    o = box(size, at, material, bevel=rng.uniform(0.015, 0.04), segs=1, rot=rot, name=name)
+    centre = Vector(at)
+    for v in o.data.vertices:
+        d = v.co - centre
+        v.co += Vector((rng.uniform(-rough, rough), rng.uniform(-rough, rough) * 0.6, rng.uniform(-rough, rough)))
+        if d.length > 1e-6:
+            v.co += d.normalized() * rng.uniform(-rough * 0.5, rough * 0.3)
+    return o
+
+
+def face(name, height, seed, damage=0.0, ragged=0.0):
+    """The face of a wall cell toward the floor: rough hand-cut blocks in courses of different heights (0.3-0.5 m) with
+    dark joints, four stone tones mixed and grimier near the floor, a plinth along the foot, a carved zigzag band, a
+    cornice along the top. `damage` knocks out that share of blocks (the dark core shows through) and drops a few of them
+    at the foot; `ragged` breaks the top away in steps down to that depth toward +X, with no cornice over the break.
+    One cell's side (1 m wide), its back on y = 0, its front toward -Y (Blender)."""
     rng = random.Random(seed)
-    objs = [box((CELL, 0.1, 0.22), (0, -0.05, 0.11), "wall_trim", bevel=0.02, name="plinth")]
+    objs = [stone((CELL, 0.1, 0.22), (0, -0.05, 0.11), rng, "wall_trim", name="plinth", rough=0.01)]
     z, course = 0.22, 0
     top = height - 0.16
+    fallen = 0
     while z < top - 0.12:
-        h = min(rng.uniform(0.36, 0.46), top - z)
-        x = -CELL / 2 - (0.25 if course % 2 else 0.0)
+        h = min(rng.uniform(0.3, 0.5), top - z)
+        x = -CELL / 2 - rng.uniform(0.12, 0.3) * (course % 2)
         while x < CELL / 2 - 0.05:
-            w = rng.uniform(0.38, 0.6)
+            w = rng.uniform(0.3, 0.62)
             u0, u1 = max(x, -CELL / 2), min(x + w, CELL / 2)
-            if u1 - u0 > 0.1:
-                objs.append(box((u1 - u0 - 0.03, 0.06 + rng.uniform(0, 0.02), h - 0.03), ((u0 + u1) / 2, -0.035, z + h / 2),
-                                "wall_face_light" if rng.random() < 0.25 else "wall_face", bevel=0.015, name="block"))
+            cut = top - ragged * ((u0 + u1) / 2 + CELL / 2) / CELL   # the broken top falls away toward +X
+            if u1 - u0 > 0.1 and z + h * 0.5 < cut:
+                if rng.random() < damage:
+                    fallen += 1
+                else:
+                    objs.append(stone((u1 - u0 - 0.03, 0.06 + rng.uniform(0, 0.03), h - 0.03), ((u0 + u1) / 2, -0.035 - rng.uniform(0, 0.015), z + h / 2),
+                                      rng, stone_mat(rng, z, height), rot=(0, rng.uniform(-0.02, 0.02), 0), name="block"))
             x += w
         z += h
         course += 1
-    objs.append(box((CELL, 0.14, 0.16), (0, -0.06, height - 0.08), "wall_trim", bevel=0.02, name="cornice"))
+    if not ragged:
+        objs.append(stone((CELL, 0.14, 0.16), (0, -0.06, height - 0.08), rng, "wall_trim", name="cornice", rough=0.012))
+    for _ in range(min(fallen, 5) + (3 if ragged else 0)):   # what fell out lies at the foot
+        sz = rng.uniform(0.16, 0.3)
+        objs.append(stone((sz, sz * 0.8, sz * 0.7), (rng.uniform(-0.4, 0.4), -0.25 - rng.uniform(0, 0.3), sz * 0.3), rng, stone_mat(rng),
+                          rot=(rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 3)), name="fallen"))
     objs += zigzag(height * 0.34)
     return join(objs, name)
 
@@ -734,20 +767,58 @@ def lock_icon():
     return join(objs, "LockIcon")
 
 
-def merlons(seed):
-    """One open edge of a wall's top (along -Y): a strip of lighter coping stone 0.36 m deep jutting 6 cm past the wall's
-    face, and on it four square blocks 0.24 m wide in a steady rhythm, alternately tall (0.3) and low (0.12), chamfered;
-    now and then one broken to a stump. Unity puts one on each edge of a wall cell that looks onto floor or void, so the
-    rest of the wall's top stays plain dark rock. Origin on the wall's top, at the cell's centre."""
+def merlons(seed, broken=0.12):
+    """One open edge of a wall's top (along -Y): a strip of lighter coping jutting past the face, and on it four rough
+    blocks of different widths, alternately tall (0.24-0.34) and low (0.1-0.15); `broken` is the share knocked down to a
+    stump or gone. Unity and level.py put one on each edge of a wall cell that looks onto floor or void."""
     rng = random.Random(seed)
-    objs = [box((CELL, 0.42, 0.12), (0, -CELL / 2 + 0.15, 0.06), "coping", bevel=0.025, name="coping")]
-    n = 4
-    for k in range(n):
-        x = -CELL / 2 + CELL / n * (k + 0.5)
+    objs = [stone((CELL, 0.42, 0.12), (0, -CELL / 2 + 0.15, 0.06), rng, "coping", name="coping", rough=0.012)]
+    x = -CELL / 2
+    k = 0
+    while x < CELL / 2 - 0.08:
+        w = min(rng.uniform(0.2, 0.3), CELL / 2 - x)
         tall = k % 2 == 0
-        h = (0.3 if tall else 0.12) * (0.4 if rng.random() < 0.12 else 1.0)
-        objs.append(box((CELL / n - 0.02, 0.24, h), (x, -CELL / 2 + 0.12, 0.12 + h / 2), "wall_face_light" if tall else "wall_face", bevel=0.025, name="merlon"))
+        h = rng.uniform(0.24, 0.34) if tall else rng.uniform(0.1, 0.15)
+        r = rng.random()
+        if r < broken * 0.5:
+            pass                                    # gone
+        else:
+            if r < broken:
+                h *= 0.35                           # a stump
+            objs.append(stone((w - 0.03, 0.24, h), (x + w / 2, -CELL / 2 + 0.12, 0.12 + h / 2), rng, stone_mat(rng) if tall else "wall_face_dark", name="merlon"))
+        x += w
+        k += 1
     return join(objs, "Merlons%d" % seed)
+
+
+def half_wall(name, height, seed):
+    """A wall cell broken down to about `height`: rough blocks laid across the whole cell in courses, each block's top at
+    its own height (the top is ragged, a few blocks higher at one end), fallen blocks round the foot. Faced on every side,
+    so it stands alone; the floor beyond shows over it."""
+    rng = random.Random(seed)
+    objs = []
+    z = 0.0
+    while z < height - 0.15:
+        h = rng.uniform(0.3, 0.45)
+        for yy in (-0.25, 0.25):
+            x = -CELL / 2 - rng.uniform(0, 0.25)
+            while x < CELL / 2 - 0.05:
+                w = rng.uniform(0.3, 0.55)
+                u0, u1 = max(x, -CELL / 2), min(x + w, CELL / 2)
+                limit = height + 0.35 * math.sin((u0 + u1) * 2.3 + seed) - rng.uniform(0, 0.25)
+                if u1 - u0 > 0.1 and z + h * 0.6 < limit:
+                    objs.append(stone((u1 - u0 - 0.03, 0.47, h - 0.03), ((u0 + u1) / 2, yy + rng.uniform(-0.015, 0.015), z + h / 2), rng,
+                                      stone_mat(rng, z, height), rot=(0, 0, rng.uniform(-0.03, 0.03)), name="block"))
+                x += w
+        z += h
+    for _ in range(6):
+        sz = rng.uniform(0.18, 0.32)
+        a, r = rng.uniform(0, 2 * math.pi), rng.uniform(0.5, 0.8)
+        objs.append(stone((sz, sz * 0.9, sz * 0.7), (r * math.cos(a), r * math.sin(a), sz * 0.3), rng, stone_mat(rng),
+                          rot=(rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 3)), name="fallen"))
+    o = join(objs, name)
+    floor_up(o)
+    return o
 
 
 def ruin(name, height, seed):
@@ -765,14 +836,13 @@ def ruin(name, height, seed):
             w = min(rng.uniform(0.32, 0.5), -CELL / 2 + length - x)
             for yy in (-0.25, 0.25):
                 last = x + w >= -CELL / 2 + length - 0.12
-                objs.append(box((w - 0.03, 0.47, 0.37), (x + w / 2, yy + rng.uniform(-0.02, 0.02), z + 0.2),
-                                "wall_face_light" if rng.random() < 0.25 else "wall_face", bevel=0.03,
+                objs.append(stone((w - 0.03, 0.47, 0.37), (x + w / 2, yy + rng.uniform(-0.02, 0.02), z + 0.2), rng, stone_mat(rng, z),
                                 rot=((rng.uniform(-0.12, 0.12), rng.uniform(-0.15, 0.15), rng.uniform(-0.12, 0.12)) if last and k == n - 1 else (0, 0, rng.uniform(-0.03, 0.03))),
                                 name="block"))
             x += w
     for _ in range(8):
         sz = rng.uniform(0.2, 0.36)
-        objs.append(box((sz, sz * rng.uniform(0.8, 1.2), sz * 0.8), (rng.uniform(0.2, 0.85), rng.uniform(-0.75, 0.45), sz * 0.35), "wall_face", bevel=0.03,
+        objs.append(stone((sz, sz * rng.uniform(0.8, 1.2), sz * 0.8), (rng.uniform(0.2, 0.85), rng.uniform(-0.75, 0.45), sz * 0.35), rng, stone_mat(rng),
                         rot=(rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), rng.uniform(0, 3)), name="fallen"))
     o = join(objs, name)
     floor_up(o)
@@ -812,6 +882,9 @@ PARTS = {
     "MassWall": lambda: mass("MassWall", WALL_H), "FaceWall1": lambda: face("FaceWall1", WALL_H, 211), "FaceWall2": lambda: face("FaceWall2", WALL_H, 212),
     "FaceNiche": lambda: face_niche("FaceNiche", WALL_H, 213), "Tower": tower, "Cobweb": cobweb, "Candles": candles, "Gold": gold, "LockIcon": lock_icon,
     "Merlons1": lambda: merlons(1), "Merlons2": lambda: merlons(2), "Merlons3": lambda: merlons(3),
+    "MerlonsBroken1": lambda: merlons(11, 0.6), "MerlonsBroken2": lambda: merlons(12, 0.75),
+    "HalfWall1": lambda: half_wall("HalfWall1", 1.2, 401), "HalfWall2": lambda: half_wall("HalfWall2", 1.7, 402),
+    "FaceBroken1": lambda: face("FaceBroken1", WALL_H, 221, damage=0.22), "FaceBroken2": lambda: face("FaceBroken2", WALL_H, 222, damage=0.12, ragged=1.4),
     "Ruin1": lambda: ruin("Ruin1", 2.2, 301), "Ruin2": lambda: ruin("Ruin2", 1.4, 302), "RubblePile": rubble_pile,
     "Torch": torch, "Bones": bones, "Puddle": puddle_tile, "Chains": chains,
     "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,
