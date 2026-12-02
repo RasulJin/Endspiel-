@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+
+namespace Jam.Core
+{
+    public readonly struct Cell : IEquatable<Cell>
+    {
+        public readonly int X, Y;
+        public Cell(int x, int y) { X = x; Y = y; }
+        public bool Equals(Cell o) => X == o.X && Y == o.Y;
+        public override bool Equals(object o) => o is Cell c && Equals(c);
+        public override int GetHashCode() => X * 397 ^ Y;
+        public int Distance(Cell o) => Math.Abs(X - o.X) + Math.Abs(Y - o.Y);
+        public override string ToString() => $"({X},{Y})";
+    }
+
+    // The dungeon map on the table: width x height cells, some walled off. Moves go to the 4 neighbours.
+    public class Grid
+    {
+        public readonly int Width, Height;
+        readonly HashSet<Cell> blocked = new();
+        static readonly (int dx, int dy)[] Steps = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+        public Grid(int width, int height) { Width = width; Height = height; }
+
+        public bool InBounds(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
+        public void Block(Cell c) => blocked.Add(c);
+        public bool IsBlocked(Cell c) => blocked.Contains(c);
+
+        public IEnumerable<Cell> Neighbours(Cell c)
+        {
+            foreach (var (dx, dy) in Steps)
+            {
+                var n = new Cell(c.X + dx, c.Y + dy);
+                if (InBounds(n) && !IsBlocked(n)) yield return n;
+            }
+        }
+
+        // Every cell within `steps` moves of `from`, not through walls or occupied cells; `from` itself excluded.
+        public IReadOnlyCollection<Cell> Reach(Cell from, int steps, Func<Cell, bool> occupied)
+        {
+            var seen = new Dictionary<Cell, int> { [from] = 0 };
+            var queue = new Queue<Cell>();
+            queue.Enqueue(from);
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                if (seen[c] == steps) continue;
+                foreach (var n in Neighbours(c))
+                {
+                    if (seen.ContainsKey(n) || occupied(n)) continue;
+                    seen[n] = seen[c] + 1;
+                    queue.Enqueue(n);
+                }
+            }
+            seen.Remove(from);
+            return seen.Keys;
+        }
+
+        // Shortest path from `from` (excluded) to `to` (included); empty if there is none. `to` may be occupied (an attack target).
+        public IReadOnlyList<Cell> Path(Cell from, Cell to, Func<Cell, bool> occupied)
+        {
+            var prev = new Dictionary<Cell, Cell>();
+            var queue = new Queue<Cell>();
+            queue.Enqueue(from);
+            prev[from] = from;
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                if (c.Equals(to)) break;
+                foreach (var n in Neighbours(c))
+                {
+                    if (prev.ContainsKey(n) || (occupied(n) && !n.Equals(to))) continue;
+                    prev[n] = c;
+                    queue.Enqueue(n);
+                }
+            }
+            var path = new List<Cell>();
+            if (!prev.ContainsKey(to) || from.Equals(to)) return path;
+            for (var c = to; !c.Equals(from); c = prev[c]) path.Add(c);
+            path.Reverse();
+            return path;
+        }
+    }
+}
