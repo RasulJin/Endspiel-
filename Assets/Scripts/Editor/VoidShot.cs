@@ -11,9 +11,10 @@ namespace Jam.Editor
     //   unity run <project> -- -executeMethod Jam.Editor.VoidShot.Take -shotdir <dir>
     // Map legend (top row = the far side, bottom row = the player's side):
     //   floors: . stone   , planks   u puddle   = plank bridge (over the void)   ^ v > < stairs rising one step toward far / near / +x / -x
-    //   walls:  T tall   L low   A arch   D door (exit)   P pillar
-    //   on a floor: F brazier   c crate   o barrel   x bones   r rubble        space: nothing (the void)
-    // A height map beside it gives each floor cell's level, 0-2: each level is one step (0.48 m) up, on plinths of brick.
+    //   walls:  T tall   L low   A arch   D door (exit)   d door between zones   K locked door (needs a key)   P pillar
+    //   on a floor: F brazier   c crate   o barrel   x bones   r rubble   k key        space: nothing (the void)
+    // A height map beside it gives each floor cell's level, 0-2: each level is 0.96 m up, on two plinths of brick per level.
+    // Zones behind closed doors stay dark until opened: the preview darkens every cell the party can't walk to without a door.
     public static class VoidShot
     {
         static readonly string[] Small =
@@ -31,20 +32,20 @@ namespace Jam.Editor
         static readonly string[] Big =
         {
             "TTTTDTTTTT TTTTTTTTTTT",
-            "T........T T.........T",
-            "T.P....P.T T.c.......T",
-            "T,......,T T.........T",
-            "T....F...T T.x..P..F.T",
-            "T........T T.........T",
+            "T........T T..P.c.P..T",
             "T.P....P.T T.........T",
-            "T,......,T T.^^......T",
-            "T,......,T T......o..T",
-            "T..^^^...T T...^^^...T",
+            "T........T T...^^^...T",
+            "T....F.k.T T.F.....F.T",
+            "T........T T.........T",
+            "T.P....P.T TTTTTKTTTTT",
+            "T,......,T T.........T",
+            "T,......,T T.......o.T",
+            "T..^^^...T T...^^....T",
             "T........T T.......uuT",
             "T.F...r..T T.x..o....T",
-            "T.........=...u...  .T",
-            "T.........=.......  .T",
-            "T..x...c..=..F.......T",
+            "T......... T......  .T",
+            "T.........=d......  .T",
+            "T..x...c.. T.F.......T",
             "T........T T.........T",
             "TTTTTTTTTT TTTTTTTTTTT",
         };
@@ -52,25 +53,27 @@ namespace Jam.Editor
         static readonly string[] BigHeight =
         {
             "                      ",
-            " 11111111   222222222 ",
-            " 11111111   222222222 ",
-            " 11111111   222222222 ",
-            " 11111111   222222222 ",
-            " 11111111   222222222 ",
-            " 11111111   222222222 ",
+            " 11111111   112222211 ",
+            " 11111111   112222211 ",
+            " 11111111   111111111 ",
+            " 11111111   111111111 ",
+            " 11111111   111111111 ",
+            " 11111111             ",
             " 11111111   111111111 ",
             " 11111111   111111111 ",
             " 00000000   000000000 ",
             " 00000000   000000000 ",
             " 00000000   000000000 ",
-            " 00000000000000000  0 ",
-            " 00000000000000000  0 ",
-            " 00000000000000000000 ",
+            " 000000000  000000  0 ",
+            " 0000000000 000000  0 ",
+            " 000000000  000000000 ",
             " 00000000   000000000 ",
             "                      ",
         };
 
-        const float Step = 0.48f, FigureScale = 1.3f;
+        const float Step = 0.96f, FigureScale = 1.3f;
+        static bool dark;   // the cell being built is in a zone not yet opened
+        static readonly Color Unseen = new Color(0.1f, 0.09f, 0.13f);
         static System.Random rng;
 
         static GameObject Put(string name, Vector3 at, float yaw = 0f)
@@ -79,10 +82,21 @@ namespace Jam.Editor
             if (m == null) { Debug.LogWarning("VoidShot: missing " + name); return null; }
             var go = (GameObject)PrefabUtility.InstantiatePrefab(m);
             go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f) * go.transform.rotation);
+            if (dark)
+            {
+                var block = new MaterialPropertyBlock();
+                foreach (var r in go.GetComponentsInChildren<Renderer>())
+                {
+                    r.GetPropertyBlock(block);
+                    block.SetColor("_BaseColor", Unseen);
+                    r.SetPropertyBlock(block);
+                }
+            }
             return go;
         }
 
-        static bool IsWall(char c) => "TLAD".IndexOf(c) >= 0;
+        static bool IsWall(char c) => "TLADdK".IndexOf(c) >= 0;
+        static bool IsDoor(char c) => "DdK".IndexOf(c) >= 0;
         static bool IsStair(char c) => "^v><".IndexOf(c) >= 0;
 
         static void Build(string[] map, string[] heights, (string fig, int x, int y)[] figures)
@@ -93,12 +107,29 @@ namespace Jam.Editor
             int Lvl(int x, int y) => heights == null || x < 0 || y < 0 || x >= w || y >= h || !char.IsDigit(heights[h - 1 - y][x]) ? 0 : heights[h - 1 - y][x] - '0';
             float Top(int x, int y) => 0.12f + Step * Lvl(x, y);   // the floor's surface
             Vector3 Cell(int x, int y) => new Vector3(x - (w - 1) / 2f, 0f, y - (h - 1) / 2f);
+            var seen = new bool[w, h];
+            var queue = new System.Collections.Generic.Queue<(int, int)>();
+            foreach (var (_, fx, fy) in figures) { seen[fx, fy] = true; queue.Enqueue((fx, fy)); }
+            while (queue.Count > 0)
+            {
+                var (qx, qy) = queue.Dequeue();
+                foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0) })
+                {
+                    int nx = qx + dx, ny = qy + dy;
+                    char n = At(nx, ny);
+                    if (n == ' ' || IsWall(n) || seen[nx, ny]) continue;
+                    seen[nx, ny] = true;
+                    queue.Enqueue((nx, ny));
+                }
+            }
+            bool Seen(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && seen[x, y];
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 char c = At(x, y);
                 if (c == ' ') continue;
                 var at = Cell(x, y);
+                dark = IsWall(c) ? !(Seen(x + 1, y) || Seen(x - 1, y) || Seen(x, y + 1) || Seen(x, y - 1)) : !Seen(x, y);
                 if (c == 'T' && y < h * 0.25f) c = 'L';   // cut away toward the player so we see in
                 if (c == 'T' || c == 'L')
                 {
@@ -127,15 +158,21 @@ namespace Jam.Editor
                         }
                     }
                 }
-                else if (c == 'D') Put("Door", at + Vector3.up * Step * Lvl(x, y - 1), 180f);
+                else if (IsDoor(c))
+                {
+                    int lv = Mathf.Max(Mathf.Max(Lvl(x + 1, y), Lvl(x - 1, y)), Mathf.Max(Lvl(x, y + 1), Lvl(x, y - 1)));
+                    for (int k = 0; k < lv * 2; k++) Put("Plinth", at + Vector3.up * 0.48f * k);
+                    bool alongX = IsWall(At(x + 1, y)) || IsWall(At(x - 1, y));
+                    Put(c == 'K' ? "LockedDoor" : "InnerDoor", at + Vector3.up * (Step * lv + 0.12f), alongX ? 0f : 90f);
+                }
                 else if (c == 'A') Put("Arch", at);
                 else
                 {
                     int lvl = Lvl(x, y);
-                    for (int k = 0; k < lvl; k++) Put("Plinth", at + Vector3.up * Step * k);
+                    for (int k = 0; k < lvl * 2; k++) Put("Plinth", at + Vector3.up * 0.48f * k);
                     var floorAt = at + Vector3.up * Step * lvl;
                     var top = floorAt + Vector3.up * 0.12f;
-                    if (IsStair(c)) Put("Stairs", floorAt, c == '^' ? 180f : c == 'v' ? 0f : c == '>' ? -90f : 90f);
+                    if (IsStair(c)) Put("StairsTall", floorAt, c == '^' ? 180f : c == 'v' ? 0f : c == '>' ? -90f : 90f);
                     else if (c == ',') Put("Planks", floorAt);
                     else if (c == 'u') Put("Puddle", floorAt, rng.Next(4) * 90f);
                     else if (c == '=') Put("Bridge", floorAt, 90f);
@@ -148,6 +185,7 @@ namespace Jam.Editor
                         if (c == 'o') Put("Barrel", top);
                         if (c == 'x') Put("Bones", top, rng.Next(360));
                         if (c == 'r') Put("Rubble", top, rng.Next(360));
+                        if (c == 'k') Put("Key", top, 30f);
                     }
                 }
                 if (c != '=')
@@ -161,6 +199,7 @@ namespace Jam.Editor
                 float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = w * 0.6f + (float)rng.NextDouble() * 4f;
                 Put("FloatRock" + (1 + rng.Next(2)), new Vector3(Mathf.Cos(a) * r, -1f - (float)rng.NextDouble() * 3f, Mathf.Sin(a) * r * 0.75f), rng.Next(360));
             }
+            dark = false;
             foreach (var (fig, x, y) in figures)
             {
                 var f = Put("Assets/Art/Figures/" + fig + ".fbx", Cell(x, y) + Vector3.up * Top(x, y), 0f);   // no base: the user's call
@@ -176,9 +215,9 @@ namespace Jam.Editor
             string dir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Screenshots";
             Directory.CreateDirectory(dir);
             Shot(Small, null, new[] { ("Warrior", 3, 1), ("Thief", 2, 2), ("Priestess", 5, 1) }, 1f, Vector3.zero, Path.Combine(dir, "level_small.png"));
-            var party = new[] { ("Warrior", 4, 5), ("Thief", 2, 6), ("Priestess", 5, 9) };
+            var party = new[] { ("Warrior", 4, 4), ("Thief", 2, 3), ("Priestess", 5, 2) };
             Shot(Big, BigHeight, party, 1f, Vector3.zero, Path.Combine(dir, "level_big.png"));
-            Shot(Big, BigHeight, party, 0.45f, new Vector3(-4f, 0f, 0f), Path.Combine(dir, "level_big_close.png"));
+            Shot(Big, BigHeight, party, 0.5f, new Vector3(-3f, 0f, 1f), Path.Combine(dir, "level_big_close.png"));
         }
 
         static void Shot(string[] map, string[] heights, (string, int, int)[] figures, float zoom, Vector3 focus, string path)
@@ -197,8 +236,8 @@ namespace Jam.Editor
             var bounds = new Bounds(focus, new Vector3(map[0].Length * 1.25f + 1f, 0f, map.Length * 1.25f + 1f)); // room for the yaw and the walls
             const int W = 1920, H = 1080;
             cam.aspect = (float)W / H;
-            var rot = Quaternion.Euler(55f, 15f, 0f);
-            cam.transform.SetPositionAndRotation(bounds.center - rot * Vector3.forward * TableCamera.FitDistance(bounds, 40f, cam.aspect, 55f) * zoom, rot);
+            var rot = Quaternion.Euler(46f, 18f, 0f);
+            cam.transform.SetPositionAndRotation(bounds.center - rot * Vector3.forward * TableCamera.FitDistance(bounds, 40f, cam.aspect, 46f) * zoom, rot);
             var rt = new RenderTexture(W, H, 24);
             cam.targetTexture = rt;
             cam.Render(); cam.Render();
@@ -247,6 +286,7 @@ namespace Jam.Editor
 
         static void Fire(Vector3 at, float size)
         {
+            if (dark) return;   // an unopened zone's fires aren't lit yet
             var l = new GameObject("Fire").AddComponent<Light>();
             l.type = LightType.Point;
             l.color = Palette.Candle;

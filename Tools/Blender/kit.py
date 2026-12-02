@@ -547,6 +547,55 @@ def face(name, height, seed):
     return join(objs, name)
 
 
+def stairs_tall():
+    """Six steps up across one cell, rising 0.96 m (two plinths, one height level) toward +Y (Blender), sides closed in brick."""
+    objs = []
+    n = 6
+    for k in range(n):
+        h = 0.12 + 0.96 * (k + 1) / n
+        objs.append(box((TILE, TILE / n, h), (0, -TILE / 2 + TILE / n * (k + 0.5), h / 2),
+                        "dungeon_light" if k % 2 else "dungeon_stone", bevel=0.015, name="step"))
+    o = join(objs, "StairsTall")
+    floor_up(o)
+    return o
+
+
+def inner_door(name, locked):
+    """A door in a wall cell between two zones: a heavy wooden leaf in a square stone frame that fills the cell's width,
+    1.9 m tall like the wall masses; `locked` adds iron cross bars and a big brass padlock."""
+    objs = []
+    for sx in (-1, 1):
+        objs.append(box((0.2, 0.7, 1.9), (sx * 0.4, 0, 0.95), "wall_face", bevel=0.02, name="jamb"))
+    objs.append(box((CELL, 0.7, 0.3), (0, 0, 1.75), "wall_face", bevel=0.02, name="lintel"))
+    objs.append(box((CELL, CELL, 0.02), (0, 0, 1.91), "wall_top", name="top"))
+    objs.append(box((0.6, 0.1, 1.6), (0, 0, 0.8), "wood_plank", bevel=0.01, name="leaf"))
+    for z in (0.35, 1.2):
+        objs.append(box((0.62, 0.14, 0.06), (0, 0, z), "iron", name="band"))
+    objs.append(box((0.07, 0.16, 0.07), (0.2, 0, 0.85), "brass", name="handle"))
+    if locked:
+        for a in (0.9, -0.9):
+            objs.append(box((0.06, 0.16, 1.5), (0, 0, 0.8), "iron", rot=(0, a * 0.42, 0), name="bar"))
+        objs.append(box((0.22, 0.2, 0.2), (0, -0.12, 0.8), "brass", bevel=0.02, name="padlock"))
+        objs.append(prism(8, 0.08, 0.06, (0, 0, 0), "brass_dark", name="shackle"))
+        objs[-1].data.transform(Matrix.Translation((0, -0.12, 0.93)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+    o = join(objs, name)
+    floor_up(o)
+    return o
+
+
+def key():
+    """A big brass key lying on the floor (0.5 m long, a pickup)."""
+    objs = [prism(10, 0.1, 0.03, (0, 0.18, 0), "brass", name="bow"),
+            box((0.05, 0.36, 0.03), (0, -0.04, 0.015), "brass", name="shaft"),
+            box((0.12, 0.05, 0.03), (0.05, -0.2, 0.015), "brass", name="bit1"),
+            box((0.08, 0.04, 0.03), (0.04, -0.13, 0.015), "brass", name="bit2")]
+    hole = prism(10, 0.05, 0.03, (0, 0.18, 0.002), "brass_dark", name="hole")
+    objs.append(hole)
+    o = join(objs, "Key")
+    floor_up(o)
+    return o
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
@@ -555,7 +604,8 @@ PARTS = {
     "WallLow": lambda: wall_h("WallLow", 0.48, 0.3, 13), "Pillar": pillar, "Brazier": brazier,
     "EdgeRock1": lambda: edge_rock(1), "EdgeRock2": lambda: edge_rock(2), "EdgeRock3": lambda: edge_rock(3),
     "Banner": banner, "Arch": arch,
-    "Planks": planks, "Dirt1": lambda: dirt(1), "Dirt2": lambda: dirt(2), "Raised": raised, "Plinth": plinth, "Stairs": stairs, "Bridge": bridge,
+    "Planks": planks, "Dirt1": lambda: dirt(1), "Dirt2": lambda: dirt(2), "Raised": raised, "Plinth": plinth, "StairsTall": stairs_tall,
+    "InnerDoor": lambda: inner_door("InnerDoor", False), "LockedDoor": lambda: inner_door("LockedDoor", True), "Key": key, "Stairs": stairs, "Bridge": bridge,
     "HalfTall": lambda: wall_half("HalfTall", 2.0, 0.08, 101), "HalfTallBroken": lambda: wall_half("HalfTallBroken", 1.9, 0.9, 102),
     "HalfMid": lambda: wall_half("HalfMid", 0.95, 0.1, 103), "HalfMidBroken": lambda: wall_half("HalfMidBroken", 0.9, 0.45, 104),
     "HalfLow": lambda: wall_half("HalfLow", 0.5, 0.06, 105),
