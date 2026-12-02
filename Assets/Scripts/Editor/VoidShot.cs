@@ -75,6 +75,16 @@ namespace Jam.Editor
             return go;
         }
 
+        // Stretch a placed model along the world's up axis. The FBX roots carry Blender's axis turn, so their local Y is not
+        // up: scaling localScale.y made walls thicker instead of taller.
+        static void ScaleUp(GameObject go, float k)
+        {
+            var up = go.transform.InverseTransformDirection(Vector3.up);
+            var s = Vector3.one;
+            if (Mathf.Abs(up.x) > 0.5f) s.x = k; else if (Mathf.Abs(up.y) > 0.5f) s.y = k; else s.z = k;
+            go.transform.localScale = s;
+        }
+
         static void Tint(GameObject go, Color c)
         {
             var block = new MaterialPropertyBlock();
@@ -130,7 +140,8 @@ namespace Jam.Editor
                     flood.Enqueue((nx, ny));
                 }
             }
-            char At(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? ' ' : Raw(x, y) == ' ' && !outside[x + 1, y + 1] ? 'T' : Raw(x, y);
+            // every void cell inside the map's rectangle is solid rock too: the level is one block of stone, no gaps between its parts
+            char At(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? ' ' : Raw(x, y) == ' ' ? 'T' : Raw(x, y);
             int Lvl(int x, int y) => heights == null || x < 0 || y < 0 || x >= w || y >= h || !char.IsDigit(heights[h - 1 - y][x]) ? 0 : heights[h - 1 - y][x] - '0';
             float Top(int x, int y) => 0.12f + Step * Lvl(x, y);
             bool Floor(char c) => c != ' ' && !IsWall(c);
@@ -156,7 +167,7 @@ namespace Jam.Editor
             float HighestBeside(int x, int y)
             {
                 float t = 0.12f;
-                foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1) })
+                foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0) })   // side neighbours only: a diagonal ledge made lone pillars stick up
                     if (Floor(At(x + dx, y + dy))) t = Mathf.Max(t, Top(x + dx, y + dy));
                 return t;
             }
@@ -189,7 +200,7 @@ namespace Jam.Editor
                             if (Seen(x + dx, y + dy) && At(x + dx, y + dy) == '.') { Put("RubblePile", Cell(x + dx, y + dy) + Vector3.up * Top(x + dx, y + dy), rng.Next(4) * 90f); break; }
                         continue;
                     }
-                    { var m = Put("MassWall", at); if (m != null) m.transform.localScale = new Vector3(1f, top / 3.24f, 1f); }
+                    { var m = Put("MassWall", at); if (m != null) ScaleUp(m, top / 3.24f); }
                     // the top: coping and battlements only along edges that look out; the rest of the top is plain dark rock
                     foreach (var (dx, dy, yawM) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
                         if (!IsWall(At(x + dx, y + dy))) Put("Merlons" + (1 + rng.Next(3)), at + Vector3.up * top, yawM);
@@ -219,7 +230,7 @@ namespace Jam.Editor
                     bool alongX = IsWall(At(x + 1, y)) || IsWall(At(x - 1, y));
                     Put(c == 'K' ? "LockedDoor" : c == 'D' ? "Door" : "InnerDoor", at + Vector3.up * floorTop, alongX ? 0f : 90f);
                     var lintel = Put("MassWall", at + Vector3.up * (floorTop + 1.9f));
-                    if (lintel != null) lintel.transform.localScale = new Vector3(1f, (WallH - 1.9f) / 3.24f, 1f);
+                    if (lintel != null) ScaleUp(lintel, (WallH - 1.9f) / 3.24f);
                     if (c == 'K')
                     {
                         var icon = Put("LockIcon", at + Vector3.up * (floorTop + WallH + 0.8f), 0f);
