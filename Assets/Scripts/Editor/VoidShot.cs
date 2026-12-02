@@ -12,7 +12,7 @@ namespace Jam.Editor
     // Map legend (top row = the far side, bottom row = the player's side):
     //   floors: . stone   , planks   " dirt and grass   ^ raised ledge (+0.5 m)   s stairs up to the ledge beyond   = plank bridge
     //   walls:  T tall   B tall broken   W wall   L low   A arch   D door (exit)   P pillar
-    //   on a stone floor: F brazier   c crate   o barrel   k bush   r rubble        space: nothing (the void)
+    //   on a stone floor: F brazier   c crate   o barrel   x bones   r rubble   u puddle (a floor)        space: nothing (the void)
     public static class VoidShot
     {
         static readonly string[] Small =
@@ -21,8 +21,8 @@ namespace Jam.Editor
             "   T.F.T ",
             "TTBT...B ",
             "T..A..cT ",
-            "T\"\"T,,,W ",
-            "T\"k.,,.L ",
+            "TuuT,,,W ",
+            "Tux.,,.L ",
             "L...,,.L ",
             "LL..LLL  ",
         };
@@ -35,15 +35,15 @@ namespace Jam.Editor
             "T.^^^..B  T....T",
             "T.sss..TTTT.c..B",
             "T......A......oT",
-            "T.c....TTTT....T",
-            "B..r...T  T\"\"..T",
-            "T,,,,,,T  T\"k\".L",
-            "L,,,,,,=====..\"L",
-            "L....kLL  L....L",
+            "T.c..P.TTTT....T",
+            "B..r...T  TuP..T",
+            "T,,,,,,T  Tux..L",
+            "L,,,,,,=====..uL",
+            "L.P..xLL  L....L",
             "LL..LLL   LL.LLL",
         };
 
-        const float Ledge = 0.48f;
+        const float Ledge = 0.48f, FigureScale = 1.3f;
         static System.Random rng;
 
         static GameObject Put(string name, Vector3 at, float yaw = 0f)
@@ -85,7 +85,7 @@ namespace Jam.Editor
                     case 'D': Put("Door", at, 180f); break;
                     case 'P': Put("Pillar", at); break;
                     case ',': Put("Planks", at); break;
-                    case '"': Put("Dirt" + (1 + (x * 7 + y) % 2), at, rng.Next(4) * 90f); break;
+                    case 'u': Put("Puddle", at, rng.Next(4) * 90f); break;
                     case '^': Put("Raised", at); break;
                     case 's': Put("Stairs", at, 180f); break;
                     case '=': Put("Bridge", at + Vector3.up * 0.0f, 90f); break;
@@ -96,7 +96,7 @@ namespace Jam.Editor
                         if (c == 'F') { Put("Brazier", top); Fire(top + Vector3.up * 1.1f); }
                         if (c == 'c') Put("Crate", top + new Vector3(0.1f, 0f, 0.1f), rng.Next(40) - 20);
                         if (c == 'o') Put("Barrel", top);
-                        if (c == 'k') Put("Bush" + (1 + rng.Next(2)), top, rng.Next(360));
+                        if (c == 'x') Put("Bones", top, rng.Next(360));
                         if (c == 'r') Put("Rubble", top, rng.Next(360));
                         break;
                 }
@@ -105,8 +105,14 @@ namespace Jam.Editor
                     Put("EdgeRock" + (1 + rng.Next(3)), at, rng.Next(4) * 90f);
                     if (rng.NextDouble() < 0.4) Put("EdgeRock" + (1 + rng.Next(3)), at + Vector3.down * 0.35f, rng.Next(4) * 90f);
                 }
-                // a banner now and then on a far wall's face
-                if (c == 'T' && At(x, y - 1) == '.' && rng.NextDouble() < 0.35) Put("Banner", at + new Vector3(0f, 0.6f, -0.5f), 180f);
+                // on a far wall's face, over open floor: torches (the dungeon's light), now and then a banner or chains
+                if ((c == 'T' || c == 'B') && "., ".IndexOf(At(x, y - 1)) >= 0 && At(x, y - 1) != ' ')
+                {
+                    double roll = rng.NextDouble();
+                    if (roll < 0.45) { Put("Torch", at + new Vector3(0f, 1.25f, -0.5f), 180f); Fire(at + new Vector3(0f, 1.75f, -0.78f), 0.35f); }
+                    else if (roll < 0.62) Put("Banner", at + new Vector3(0f, 0.6f, -0.5f), 180f);
+                    else if (roll < 0.78) Put("Chains", at + new Vector3(0f, 1.6f, -0.5f), 180f);
+                }
             }
             for (int k = 0; k < 16; k++)
             {
@@ -117,8 +123,9 @@ namespace Jam.Editor
             {
                 float lift = At(x, y) == '^' ? Ledge : 0f;
                 var at = Cell(x, y) + Vector3.up * (0.12f + lift);
-                Put("Base", at);
-                if (fig != null) Put("Assets/Art/Figures/" + fig + ".fbx", at + Vector3.up * 0.11f, 180f);
+                if (fig == null) continue;   // the figure stands right on the floor, no base (the user's call)
+                var f = Put("Assets/Art/Figures/" + fig + ".fbx", at, 180f);
+                if (f != null) f.transform.localScale = Vector3.one * FigureScale;
             }
         }
 
@@ -142,7 +149,7 @@ namespace Jam.Editor
             Master(map[0].Length, map.Length);
             var cam = new GameObject("Camera").AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Palette.Hex("#3A2240");
+            cam.backgroundColor = Palette.Hex("#1E1426");
             cam.fieldOfView = 40f;
             cam.farClipPlane = 300f;
             cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
@@ -195,18 +202,20 @@ namespace Jam.Editor
             }
         }
 
-        static void Fire(Vector3 at)
+        static void Fire(Vector3 at) => Fire(at, 0.55f);
+
+        static void Fire(Vector3 at, float size)
         {
             var l = new GameObject("Fire").AddComponent<Light>();
             l.type = LightType.Point;
             l.color = Palette.Candle;
-            l.intensity = 2.2f;
-            l.range = 6f;
+            l.intensity = 3f;
+            l.range = 6.5f;
             l.shadows = LightShadows.Soft;
             l.transform.position = at;
             var flame = new GameObject("Flame", typeof(MeshFilter), typeof(MeshRenderer));
             flame.transform.position = at + Vector3.up * 0.05f;
-            flame.transform.localScale = new Vector3(0.55f, 0.7f, 1f);
+            flame.transform.localScale = new Vector3(size, size * 1.3f, 1f);
             flame.GetComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
             var r = flame.GetComponent<MeshRenderer>();
             r.sharedMaterial = Tavern.Flame();
@@ -216,17 +225,17 @@ namespace Jam.Editor
         static void Lights()
         {
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.AmbientSky * 1.4f;
-            RenderSettings.ambientEquatorColor = Palette.AmbientEquator * 1.3f;
+            RenderSettings.ambientSkyColor = Palette.Hex("#5A5878");
+            RenderSettings.ambientEquatorColor = Palette.Hex("#3E3A52");
             RenderSettings.ambientGroundColor = Palette.AmbientGround;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogColor = Palette.Hex("#3A2240");
+            RenderSettings.fogColor = Palette.Hex("#1E1426");
             RenderSettings.fogDensity = 0.015f;
             var key = new GameObject("Key").AddComponent<Light>();
             key.type = LightType.Directional;
-            key.color = Palette.Hex("#F0D8C8");
-            key.intensity = 1.1f;
+            key.color = Palette.Hex("#8E9CC8");
+            key.intensity = 0.45f;
             key.shadows = LightShadows.Soft;
             key.transform.rotation = Quaternion.Euler(50f, 150f, 0f);
             var volume = new GameObject("Post").AddComponent<Volume>();
@@ -239,7 +248,7 @@ namespace Jam.Editor
             bloom.intensity.Override(0.6f);
             profile.Add<Vignette>().intensity.Override(0.4f);
             var adjust = profile.Add<ColorAdjustments>();
-            adjust.postExposure.Override(0.9f);
+            adjust.postExposure.Override(0.8f);
             adjust.contrast.Override(8f);
             adjust.saturation.Override(14f);
         }

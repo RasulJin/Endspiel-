@@ -10,7 +10,7 @@
   "iron": "#3A3438",
   "iron_edge": "#8A8088",
   "rust": "#8A4A2A",
-  "bone": "#E0CFA8",
+  "bone": "#D8C8A8",
   "wax": "#EAD9B0",
   "wood_dark": "#4A3426",
   "banner_red": "#7E2A24",
@@ -24,8 +24,8 @@
   "wood_light": "#7A5236",
   "brass": "#B08A4A",
   "brass_dark": "#6A5030",
-  "dungeon_stone": "#7E645E",
-  "dungeon_dark": "#3E3036",
+  "dungeon_stone": "#5C5762",
+  "dungeon_dark": "#2C2832",
   "map_paper": "#C9B48E",
   "flame": "#FFD27A",
   "warrior_steel": "#9A9AA6",
@@ -36,7 +36,7 @@
   "priestess_gold": "#D9A066",
   "skin": "#E8B890",
   "ghoul": "#8A9A8E",
-  "dungeon_light": "#A08474",
+  "dungeon_light": "#76707C",
   "fur": "#8A5A36",
   "hair_ginger": "#A0562E",
   "cloak_olive": "#5E6A36",
@@ -51,5 +51,6 @@
   "moss": "#56643A",
   "grass": "#6E7A3E",
   "grass_dark": "#4A5A30",
-  "plank_light": "#8A6242"
+  "plank_light": "#8A6242",
+  "puddle": "#4A5A6A"
 }

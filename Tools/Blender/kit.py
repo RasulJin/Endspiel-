@@ -398,6 +398,62 @@ def rubble():
     return o
 
 
+def torch():
+    """A wall torch: an iron bracket sticking out of a wall's face (-Y) with a wooden torch head; Unity puts the flame at its tip.
+    Origin at the bracket's foot on the wall face, 1.3 m up when placed on a wall cell's front."""
+    objs = [box((0.12, 0.06, 0.2), (0, 0.0, 0), "iron", name="plate"),
+            box((0.05, 0.25, 0.05), (0, -0.13, 0.02), "iron", rot=(0.4, 0, 0), name="arm"),
+            prism(6, 0.05, 0.3, (0, -0.26, 0.0), "wood_table", top=0.06, name="stick"),
+            prism(6, 0.075, 0.1, (0, -0.26, 0.26), "rust", top=0.06, name="head")]
+    return join(objs, "Torch")
+
+
+def bones():
+    """A pile of bones and a skull on the floor."""
+    rng = random.Random(71)
+    objs = []
+    for _ in range(6):
+        b = box((rng.uniform(0.2, 0.32), 0.035, 0.035), (rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), 0.03), "bone", bevel=0.01,
+                rot=(0, rng.uniform(-0.2, 0.2), rng.uniform(0, 3.1)), name="bone")
+        objs.append(b)
+        for sx in (-1, 1):
+            objs.append(rock(rng.randint(0, 99), (0.03, 0.03, 0.03), "knob", "bone"))
+            objs[-1].data.transform(Matrix.Translation(b.data.vertices[0].co * 0 + Vector((0, 0, 0))))
+    skull = rock(5, (0.11, 0.13, 0.1), "skull", "bone")
+    skull.data.transform(Matrix.Translation((0.12, -0.1, 0.1)))
+    objs.append(skull)
+    for sx in (-1, 1):
+        e = box((0.035, 0.02, 0.03), (0.12 + sx * 0.04, -0.225, 0.11), "shadow_face", name="eye")
+        objs.append(e)
+    o = join(objs, "Bones")
+    floor_up(o)
+    return o
+
+
+def puddle_tile():
+    """A dark stone tile with a puddle and moss creeping in from one edge."""
+    rng = random.Random(81)
+    t = tile(1)
+    objs = [t, prism(9, 0.24, 0.01, (0.1, 0.05, TILE_H + 0.002), "puddle", rot=0.4, name="puddle")]   # a round-ish pool, not a slot
+    objs[-1].data.transform(Matrix.Translation((0.1, 0.05, 0)) @ Matrix.Diagonal((1.3, 0.85, 1, 1)) @ Matrix.Translation((-0.1, -0.05, 0)))
+    for _ in range(3):
+        objs.append(box((rng.uniform(0.15, 0.3), rng.uniform(0.08, 0.15), 0.015), (rng.uniform(-0.4, -0.2), rng.uniform(-0.35, 0.35), TILE_H + 0.006),
+                        "moss", rot=(0, 0, rng.uniform(0, 3)), name="moss"))
+    o = join(objs, "Puddle")
+    floor_up(o)
+    return o
+
+
+def chains():
+    """Chains hanging down a wall's face from an iron ring: rings of thin boxes alternating flat and edge-on."""
+    objs = [box((0.16, 0.05, 0.06), (0, 0, 0), "iron", name="mount")]
+    for k in range(7):
+        z = -0.08 - k * 0.1
+        ring = box((0.07, 0.015, 0.11), (0, -0.04, z), "iron", rot=(0, 0, (math.pi / 2) * (k % 2)), name="link")
+        objs.append(ring)
+    return join(objs, "Chains")
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
@@ -407,6 +463,7 @@ PARTS = {
     "EdgeRock1": lambda: edge_rock(1), "EdgeRock2": lambda: edge_rock(2), "EdgeRock3": lambda: edge_rock(3),
     "Banner": banner, "Arch": arch,
     "Planks": planks, "Dirt1": lambda: dirt(1), "Dirt2": lambda: dirt(2), "Raised": raised, "Stairs": stairs, "Bridge": bridge,
+    "Torch": torch, "Bones": bones, "Puddle": puddle_tile, "Chains": chains,
     "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,
     "FloatRock1": lambda: rock(21, (0.35, 0.3, 0.28), "FloatRock1"), "FloatRock2": lambda: rock(22, (0.6, 0.45, 0.4), "FloatRock2"),
 }
