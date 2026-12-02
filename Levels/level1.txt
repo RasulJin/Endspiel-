@@ -1,0 +1,47 @@
+# Level 1 — «Крипта». Top row = far side (+Y), bottom row = the player's side.
+# Legend: . floor  , planks  ^ v > < stairs up one level toward far/near/+x/-x  T wall  O corner (caved)  d door  K locked door  D exit door
+#         F brazier  P pillar  c crate  o barrel  x bones  n candles  g gold  E exit (beam)   space = rock / void
+[map]
+OTTTTTTO     TTTTTTTTTO 
+T....x.T     T.g.E....T 
+T.F....T     T......g.T 
+T......T     T..F..c..T 
+T...n..T     T........T 
+OTTdTTTTTTO  TTTTKTTTTO 
+Tx........TTTTTTT^TTTT  
+T....F...............T  
+T.......n.TTT......o.T  
+TT^^TTTTTTT O........T  
+ T..T       Tg.......T  
+ T..T       T..P..P..T  
+TT..TTT     T........T  
+Tn....TTTTTTT...F....T  
+T.F......,..T........T  
+T......,,...d..P..P..T  
+T....xTTTTTTT.......cT  
+OTTTTTO     OTTTTTTTTO  
+[height]
+                        
+ 111111       22222222  
+ 111111       22222222  
+ 111111       22222222  
+ 111111       22222222  
+                        
+ 111111111       1      
+ 11111111111111111111   
+ 111111111   11111111   
+  00         00000000   
+  00         00000000   
+  00         00000000   
+  00         00000000   
+ 00000       00000000   
+ 00000000000 00000000   
+ 00000000000 00000000   
+ 00000       00000000   
+                        
+[figures]
+Warrior 3 3 -
+Thief 2 2 -
+Priestess 4 2 -
+enemy 17 4 key
+enemy 14 6 -

@@ -407,13 +407,19 @@ def rubble():
     return o
 
 
+TORCH_TIP = (0.0, -0.34, 0.62)   # where the flame sits, in the torch's own space (Unity and level.py put it there)
+
+
 def torch():
-    """A wall torch: an iron bracket sticking out of a wall's face (-Y) with a wooden torch head; Unity puts the flame at its tip.
-    Origin at the bracket's foot on the wall face, 1.3 m up when placed on a wall cell's front."""
-    objs = [box((0.12, 0.06, 0.2), (0, 0.0, 0), "iron", name="plate"),
-            box((0.05, 0.25, 0.05), (0, -0.13, 0.02), "iron", rot=(0.4, 0, 0), name="arm"),
-            prism(6, 0.05, 0.3, (0, -0.26, 0.0), "wood_table", top=0.06, name="stick"),
-            prism(6, 0.075, 0.1, (0, -0.26, 0.26), "rust", top=0.06, name="head")]
+    """A wall torch: an iron plate on the wall's face (y = 0) with a bracket ring out at 0.34 m holding a wooden torch
+    0.6 m long, its head wrapped in pitch-soaked rags under a little iron basket; the flame goes at TORCH_TIP.
+    Origin at the plate's centre on the wall face; hang it ~1.3 m over the floor."""
+    objs = [box((0.18, 0.06, 0.34), (0, -0.03, 0), "iron", bevel=0.01, name="plate"),
+            box((0.05, 0.3, 0.05), (0, -0.18, 0.04), "iron", name="arm"),
+            prism(8, 0.07, 0.04, (0, -0.34, 0.02), "iron", top=0.07, name="ring"),
+            prism(6, 0.035, 0.5, (0, -0.34, -0.12), "wood_table", top=0.045, name="stick"),
+            prism(7, 0.065, 0.14, (0, -0.34, 0.36), "rust", top=0.075, name="rags"),
+            prism(7, 0.09, 0.1, (0, -0.34, 0.48), "iron", top=0.11, name="basket")]
     return join(objs, "Torch")
 
 

@@ -18,49 +18,29 @@ namespace Jam.Editor
     //   on a floor: F brazier   P pillar   c crate   o barrel   x bones   n candles   g gold   E exit (beam)
     public static class VoidShot
     {
-        static readonly string[] Maze =
-        {
-            "OTTTTTTO     TTTTTTTTTO ",
-            "T....x.T     T.g.E....T ",
-            "T.F....T     T......g.T ",
-            "T......T     T..F..c..T ",
-            "T...n..T     T........T ",
-            "OTTdTTTTTTO  TTTTKTTTTO ",
-            "Tx........TTTTTTT^TTTT  ",
-            "T....F...............T  ",
-            "T.......n.TTT......o.T  ",
-            "TT^^TTTTTTT O........T  ",
-            " T..T       Tg.......T  ",
-            " T..T       T..P..P..T  ",
-            "TT..TTT     T........T  ",
-            "Tn....TTTTTTT...F....T  ",
-            "T.F......,..T........T  ",
-            "T......,,...d..P..P..T  ",
-            "T....xTTTTTTT.......cT  ",
-            "OTTTTTO     OTTTTTTTTO  ",
-        };
+        public const string LevelPath = "Levels/level1.txt";   // shared with Tools/Blender/level.py
 
-        static readonly string[] MazeHeight =
+        // [map] and [height] rows (top = far), [figures] lines "Model x y key|-" ("enemy" = a stand-in)
+        static (string[] map, string[] heights, (string, int, int, bool)[] figures) Load(string path)
         {
-            "                        ",
-            " 111111       22222222  ",
-            " 111111       22222222  ",
-            " 111111       22222222  ",
-            " 111111       22222222  ",
-            "                        ",
-            " 111111111       1      ",
-            " 11111111111111111111   ",
-            " 111111111   11111111   ",
-            "  00         00000000   ",
-            "  00         00000000   ",
-            "  00         00000000   ",
-            "  00         00000000   ",
-            " 00000       00000000   ",
-            " 00000000000 00000000   ",
-            " 00000000000 00000000   ",
-            " 00000       00000000   ",
-            "                        ",
-        };
+            var map = new List<string>(); var heights = new List<string>(); var figs = new List<(string, int, int, bool)>();
+            string section = null;
+            foreach (var line in File.ReadAllLines(path))
+            {
+                if (line.StartsWith("#")) continue;
+                if (line.StartsWith("[")) { section = line.Trim(); continue; }
+                if (section == "[map]") map.Add(line);
+                else if (section == "[height]") heights.Add(line);
+                else if (section == "[figures]" && line.Trim().Length > 0)
+                {
+                    var p = line.Split(' ');
+                    figs.Add((p[0] == "enemy" ? null : p[0], int.Parse(p[1]), int.Parse(p[2]), p[3] == "key"));
+                }
+            }
+            int w = map[0].Length;
+            for (int i = 0; i < map.Count; i++) { map[i] = map[i].PadRight(w); heights[i] = heights[i].PadRight(w); }
+            return (map.ToArray(), heights.ToArray(), figs.ToArray());
+        }
 
         const float Step = 0.96f, WallH = 3.2f, FigureScale = 1.3f;
         static System.Random rng;
@@ -172,6 +152,28 @@ namespace Jam.Editor
                 return t;
             }
 
+            // rock fill rises to the highest wall round it, so its top never sinks into a pit (same as Tools/Blender/level.py)
+            var fillTop = new float[w, h];
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                fillTop[x, y] = Raw(x, y) == ' ' ? 0.12f + WallH : IsWall(At(x, y)) && !IsDoor(At(x, y)) ? HighestBeside(x, y) + WallH : 0f;
+            for (int pass = 0; pass < w + h; pass++)
+            {
+                bool changed = false;
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                {
+                    if (Raw(x, y) != ' ') continue;
+                    foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0) })
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h || fillTop[nx, ny] <= fillTop[x, y] + 1e-4f) continue;
+                        fillTop[x, y] = fillTop[nx, ny];
+                        changed = true;
+                    }
+                }
+                if (!changed) break;
+            }
+            float FillTop(int x, int y) => fillTop[x, y];
+
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
@@ -182,7 +184,7 @@ namespace Jam.Editor
                 if (!Floor(c) && !IsDoor(c))
                 {
                     // wall or tower: solid rock as tall as the highest floor beside it needs, faces only toward seen floor
-                    float top = HighestBeside(x, y) + WallH;
+                    float top = Raw(x, y) == ' ' ? FillTop(x, y) : HighestBeside(x, y) + WallH;
                     // cut away toward the camera: a wall with floor only behind it (farther) is kept low so we see in
                     bool nearSide = Floor(At(x, y + 1)) && !Floor(At(x, y - 1));
                     if (nearSide) top = HighestBeside(x, y) + 0.7f;
@@ -215,7 +217,7 @@ namespace Jam.Editor
                         {
                             double roll = rng.NextDouble();
                             var front = at + new Vector3(0f, floorTop - 0.12f, -0.57f);
-                            if (roll < 0.35) { Put("Torch", front + Vector3.up * 1.5f, 180f); Fire(front + new Vector3(0f, 2.0f, -0.28f), 0.45f); }
+                            if (roll < 0.35) { var tr = Put("Torch", front + Vector3.up * 1.35f, 180f); if (tr != null) tr.transform.localScale *= 1.3f; Fire(front + new Vector3(0f, 1.35f + 0.62f * 1.3f, -0.34f * 1.3f), 0.4f); }   // flame at kit.TORCH_TIP
                             else if (roll < 0.5) Put("Banner", front + Vector3.up * 1.0f, 180f);
                             else if (roll < 0.62) Put("Chains", front + Vector3.up * 2.2f, 180f);
                         }
@@ -299,7 +301,7 @@ namespace Jam.Editor
             int i = System.Array.IndexOf(args, "-shotdir");
             string dir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Screenshots";
             Directory.CreateDirectory(dir);
-            var party = new (string, int, int, bool)[] { ("Warrior", 3, 3, false), ("Thief", 2, 2, false), ("Priestess", 4, 2, false), (null, 17, 4, true), (null, 14, 6, false) };
+            var (Maze, MazeHeight, party) = Load(LevelPath);
             Shot(Maze, MazeHeight, party, 1f, Vector3.zero, Path.Combine(dir, "level_maze.png"));
             Shot(Maze, MazeHeight, party, 0.5f, new Vector3(-5f, 0f, -3f), Path.Combine(dir, "level_maze_close.png"));
         }
