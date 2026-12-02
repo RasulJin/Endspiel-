@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -7,74 +8,63 @@ using UnityEngine.Rendering.Universal;
 
 namespace Jam.Editor
 {
-    // Art preview of level dioramas floating in the void, built from the Blender kit (Assets/Art/Props):
+    // Art preview of a level as the game will show it (after the Demeo video study, docs/research-local/demeo-video):
     //   unity run <project> -- -executeMethod Jam.Editor.VoidShot.Take -shotdir <dir>
-    // Map legend (top row = the far side, bottom row = the player's side):
-    //   floors: . stone   , planks   u puddle   = plank bridge (over the void)   ^ v > < stairs rising one step toward far / near / +x / -x
-    //   walls:  T tall   L low   A arch   D door (exit)   d door between zones   K locked door (needs a key)   P pillar
-    //   on a floor: F brazier   c crate   o barrel   x bones   r rubble   k key        space: nothing (the void)
-    // A height map beside it gives each floor cell's level, 0-2: each level is 0.96 m up, on two plinths of brick per level.
-    // Zones behind closed doors stay dark until opened: the preview darkens every cell the party can't walk to without a door.
+    // A dense maze of narrow corridors and small rooms on up to three floor levels (0.96 m apart), walls 3.2 m (about three
+    // figures) as solid rock with dark tops, towers over the corners; zones behind closed doors hidden under black masses until
+    // opened; markers float over the locked door and the enemy carrying the key; a beam of light over the exit.
+    // Map legend (top row = far side): . floor   , planks   ^ v > < stairs up one level toward far/near/+x/-x
+    //   T wall   O tower   d door   K locked door   D exit door
+    //   on a floor: F brazier   P pillar   c crate   o barrel   x bones   n candles   g gold   E exit (beam)
     public static class VoidShot
     {
-        static readonly string[] Small =
+        static readonly string[] Maze =
         {
-            "   TTDTT ",
-            "   T.F.T ",
-            "TTTT...T ",
-            "T..A..cT ",
-            "TuuT,,,T ",
-            "Tux.,,.L ",
-            "L...,,.L ",
-            "LL..LLL  ",
+            "OTTTTTTO     TTTTTTTTTO ",
+            "T....x.T     T.g.E....T ",
+            "T.F....T     T......g.T ",
+            "T......T     T..F..c..T ",
+            "T...n..T     T........T ",
+            "OTTdTTTTTTO  TTTTKTTTTO ",
+            "Tx........TTTTTTT^TTTT  ",
+            "T....F...............T  ",
+            "T.......n.TTT......o.T  ",
+            "TT^^TTTTTTT O........T  ",
+            " T..T       Tg.......T  ",
+            " T..T       T..P..P..T  ",
+            "TT..TTT     T........T  ",
+            "Tn....TTTTTTT...F....T  ",
+            "T.F......,..T........T  ",
+            "T......,,...d..P..P..T  ",
+            "T....xTTTTTTT.......cT  ",
+            "OTTTTTO     OTTTTTTTTO  ",
         };
 
-        static readonly string[] Big =
+        static readonly string[] MazeHeight =
         {
-            "TTTTDTTTTT TTTTTTTTTTT",
-            "T........T T..P.c.P..T",
-            "T.P....P.T T.........T",
-            "T........T T...^^^...T",
-            "T....F.k.T T.F.....F.T",
-            "T........T T.........T",
-            "T.P....P.T TTTTTKTTTTT",
-            "T,......,T T.........T",
-            "T,......,T T.......o.T",
-            "T..^^^...T T...^^....T",
-            "T........T T.......uuT",
-            "T.F...r..T T.x..o....T",
-            "T......... T......  .T",
-            "T.........=d......  .T",
-            "T..x...c.. T.F.......T",
-            "T........T T.........T",
-            "TTTTTTTTTT TTTTTTTTTTT",
+            "                        ",
+            " 111111       22222222  ",
+            " 111111       22222222  ",
+            " 111111       22222222  ",
+            " 111111       22222222  ",
+            "                        ",
+            " 111111111       1      ",
+            " 11111111111111111111   ",
+            " 111111111   11111111   ",
+            "  00         00000000   ",
+            "  00         00000000   ",
+            "  00         00000000   ",
+            "  00         00000000   ",
+            " 00000       00000000   ",
+            " 00000000000 00000000   ",
+            " 00000000000 00000000   ",
+            " 00000       00000000   ",
+            "                        ",
         };
 
-        static readonly string[] BigHeight =
-        {
-            "                      ",
-            " 11111111   112222211 ",
-            " 11111111   112222211 ",
-            " 11111111   111111111 ",
-            " 11111111   111111111 ",
-            " 11111111   111111111 ",
-            " 11111111             ",
-            " 11111111   111111111 ",
-            " 11111111   111111111 ",
-            " 00000000   000000000 ",
-            " 00000000   000000000 ",
-            " 00000000   000000000 ",
-            " 000000000  000000  0 ",
-            " 0000000000 000000  0 ",
-            " 000000000  000000000 ",
-            " 00000000   000000000 ",
-            "                      ",
-        };
-
-        const float Step = 0.96f, FigureScale = 1.3f;
-        static bool dark;   // the cell being built is in a zone not yet opened
-        static readonly Color Unseen = new Color(0.1f, 0.09f, 0.13f);
+        const float Step = 0.96f, WallH = 3.2f, FigureScale = 1.3f;
         static System.Random rng;
+        static Material fogMat, beamMat;
 
         static GameObject Put(string name, Vector3 at, float yaw = 0f)
         {
@@ -82,129 +72,183 @@ namespace Jam.Editor
             if (m == null) { Debug.LogWarning("VoidShot: missing " + name); return null; }
             var go = (GameObject)PrefabUtility.InstantiatePrefab(m);
             go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f) * go.transform.rotation);
-            if (dark)
-            {
-                var block = new MaterialPropertyBlock();
-                foreach (var r in go.GetComponentsInChildren<Renderer>())
-                {
-                    r.GetPropertyBlock(block);
-                    block.SetColor("_BaseColor", Unseen);
-                    r.SetPropertyBlock(block);
-                }
-            }
             return go;
         }
 
-        static bool IsWall(char c) => "TLADdK".IndexOf(c) >= 0;
-        static bool IsDoor(char c) => "DdK".IndexOf(c) >= 0;
+        static void Tint(GameObject go, Color c)
+        {
+            var block = new MaterialPropertyBlock();
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                r.GetPropertyBlock(block);
+                block.SetColor("_BaseColor", c);
+                r.SetPropertyBlock(block);
+            }
+        }
+
+        static GameObject Block(Vector3 centre, Vector3 size, Material m, string name)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.position = centre;
+            go.transform.localScale = size;
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = m;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            return go;
+        }
+
+        static Material Unlit(Color c)
+        {
+            var m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            m.SetColor("_BaseColor", c);
+            return m;
+        }
+
+        static bool IsWall(char c) => "TOdKD".IndexOf(c) >= 0;
+        static bool IsDoor(char c) => "dKD".IndexOf(c) >= 0;
         static bool IsStair(char c) => "^v><".IndexOf(c) >= 0;
 
-        static void Build(string[] map, string[] heights, (string fig, int x, int y)[] figures)
+        // figures: (model, x, y, carries the key); a null model is an enemy placeholder
+        static void Build(string[] map, string[] heights, (string fig, int x, int y, bool key)[] figures)
         {
             int w = map[0].Length, h = map.Length;
-            foreach (var row in map) Debug.Assert(row.Length == w, "VoidShot: ragged map row " + row);
             char At(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? ' ' : map[h - 1 - y][x];
             int Lvl(int x, int y) => heights == null || x < 0 || y < 0 || x >= w || y >= h || !char.IsDigit(heights[h - 1 - y][x]) ? 0 : heights[h - 1 - y][x] - '0';
-            float Top(int x, int y) => 0.12f + Step * Lvl(x, y);   // the floor's surface
+            float Top(int x, int y) => 0.12f + Step * Lvl(x, y);
+            bool Floor(char c) => c != ' ' && !IsWall(c);
             Vector3 Cell(int x, int y) => new Vector3(x - (w - 1) / 2f, 0f, y - (h - 1) / 2f);
+
+            // what the party can see: every floor cell reachable without opening a door (a 1 m ledge counts: you see over it)
             var seen = new bool[w, h];
-            var queue = new System.Collections.Generic.Queue<(int, int)>();
-            foreach (var (_, fx, fy) in figures) { seen[fx, fy] = true; queue.Enqueue((fx, fy)); }
+            var queue = new Queue<(int, int)>();
+            foreach (var f in figures) if (f.fig != null) { seen[f.x, f.y] = true; queue.Enqueue((f.x, f.y)); }
             while (queue.Count > 0)
             {
                 var (qx, qy) = queue.Dequeue();
                 foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0) })
                 {
                     int nx = qx + dx, ny = qy + dy;
-                    char n = At(nx, ny);
-                    if (n == ' ' || IsWall(n) || seen[nx, ny]) continue;
+                    if (!Floor(At(nx, ny)) || seen[nx, ny]) continue;
                     seen[nx, ny] = true;
                     queue.Enqueue((nx, ny));
                 }
             }
             bool Seen(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && seen[x, y];
+            bool NextToSeen(int x, int y) => Seen(x + 1, y) || Seen(x - 1, y) || Seen(x, y + 1) || Seen(x, y - 1);
+            float HighestBeside(int x, int y)
+            {
+                float t = 0.12f;
+                foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1) })
+                    if (Floor(At(x + dx, y + dy))) t = Mathf.Max(t, Top(x + dx, y + dy));
+                return t;
+            }
+
             for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 char c = At(x, y);
                 if (c == ' ') continue;
                 var at = Cell(x, y);
-                dark = IsWall(c) ? !(Seen(x + 1, y) || Seen(x - 1, y) || Seen(x, y + 1) || Seen(x, y - 1)) : !Seen(x, y);
-                if (c == 'T' && y < h * 0.25f) c = 'L';   // cut away toward the player so we see in
-                if (c == 'T' || c == 'L')
+                
+                if (!Floor(c) && !IsDoor(c))
                 {
-                    // a wall cell is solid rock: a mass one cell square with a dark top, as tall as the highest floor beside
-                    // it needs, and a face of big stone blocks on every side that looks onto floor, standing on that floor
-                    bool low = c == 'L';
-                    float high = 0.12f;
-                    foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (1, 0), (-1, 0) })
-                        if (At(x + dx, y + dy) != ' ' && !IsWall(At(x + dx, y + dy))) high = Mathf.Max(high, Top(x + dx, y + dy));
-                    var m = Put(low ? "MassLow" : "MassTall", at);
-                    if (m != null) m.transform.localScale = new Vector3(1f, (high - 0.12f + (low ? 0.74f : 1.94f)) / (low ? 0.74f : 1.94f), 1f);
+                    // wall or tower: solid rock as tall as the highest floor beside it needs, faces only toward seen floor
+                    float top = HighestBeside(x, y) + WallH;
+                    // cut away toward the camera: a wall with floor only behind it (farther) is kept low so we see in
+                    bool nearSide = Floor(At(x, y + 1)) && !Floor(At(x, y - 1));
+                    if (nearSide) top = HighestBeside(x, y) + 0.7f;
+                    bool anySeen = NextToSeen(x, y) || Seen(x + 1, y + 1) || Seen(x - 1, y + 1) || Seen(x + 1, y - 1) || Seen(x - 1, y - 1);
+                    if (!anySeen) { Block(at + Vector3.up * (top / 2f), new Vector3(1f, top, 1f), fogMat, "Unseen"); continue; }
+                    if (c == 'O') { var t = Put("Tower", at); if (t != null) t.transform.localScale = new Vector3(1f, top / 3.2f, 1f); }
+                    else { var m = Put("MassWall", at); if (m != null) m.transform.localScale = new Vector3(1f, top / 3.24f, 1f); }
                     foreach (var (dx, dy, yawF) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
                     {
-                        char n = At(x + dx, y + dy);
-                        if (n == ' ' || IsWall(n)) continue;
+                        if (!Seen(x + dx, y + dy)) continue;
                         float floorTop = Top(x + dx, y + dy);
                         var side = at + new Vector3(dx * 0.5f, floorTop, dy * 0.5f);
-                        Put(low ? "FaceLow" : "FaceTall" + (1 + (x + y) % 2), side, yawF);
-                        if (!low && dy == -1)   // on a face toward the player: torches, now and then a banner or chains
+                        int pick = (x * 7 + y * 3) % 6;
+                        Put(pick == 0 ? "FaceNiche" : "FaceWall" + (1 + pick % 2), side, yawF);
+                        if (dy == -1)   // toward the player: torches, banners, chains, cobwebs
                         {
                             double roll = rng.NextDouble();
                             var front = at + new Vector3(0f, floorTop - 0.12f, -0.57f);
-                            if (roll < 0.4) { Put("Torch", front + Vector3.up * 1.3f, 180f); Fire(front + new Vector3(0f, 1.8f, -0.28f), 0.4f); }
-                            else if (roll < 0.58) Put("Banner", front + Vector3.up * 0.55f, 180f);
-                            else if (roll < 0.72) Put("Chains", front + Vector3.up * 1.6f, 180f);
+                            if (roll < 0.35) { Put("Torch", front + Vector3.up * 1.5f, 180f); Fire(front + new Vector3(0f, 2.0f, -0.28f), 0.45f); }
+                            else if (roll < 0.5) Put("Banner", front + Vector3.up * 1.0f, 180f);
+                            else if (roll < 0.62) Put("Chains", front + Vector3.up * 2.2f, 180f);
                         }
                     }
+                    continue;
                 }
-                else if (IsDoor(c))
+                if (IsDoor(c))
                 {
                     int lv = Mathf.Max(Mathf.Max(Lvl(x + 1, y), Lvl(x - 1, y)), Mathf.Max(Lvl(x, y + 1), Lvl(x, y - 1)));
+                    float floorTop = 0.12f + Step * lv;
                     for (int k = 0; k < lv * 2; k++) Put("Plinth", at + Vector3.up * 0.48f * k);
                     bool alongX = IsWall(At(x + 1, y)) || IsWall(At(x - 1, y));
-                    Put(c == 'K' ? "LockedDoor" : "InnerDoor", at + Vector3.up * (Step * lv + 0.12f), alongX ? 0f : 90f);
+                    Put(c == 'K' ? "LockedDoor" : c == 'D' ? "Door" : "InnerDoor", at + Vector3.up * floorTop, alongX ? 0f : 90f);
+                    var lintel = Put("MassWall", at + Vector3.up * (floorTop + 1.9f));
+                    if (lintel != null) lintel.transform.localScale = new Vector3(1f, (WallH - 1.9f) / 3.24f, 1f);
+                    if (c == 'K')
+                    {
+                        var icon = Put("LockIcon", at + Vector3.up * (floorTop + WallH + 0.8f), 0f);
+                        if (icon != null) { icon.transform.localScale = Vector3.one * 2.2f; Tint(icon, new Color(1.6f, 1.3f, 0.7f)); }
+                    }
+                    continue;
                 }
-                else if (c == 'A') Put("Arch", at);
+                if (!Seen(x, y)) { float top = Top(x, y) + WallH; Block(at + Vector3.up * (top / 2f), new Vector3(1f, top, 1f), fogMat, "Unseen"); if (c == 'E') Beam(at); continue; }
+
+                int lvl = Lvl(x, y);
+                for (int k = 0; k < lvl * 2; k++) Put("Plinth", at + Vector3.up * 0.48f * k);
+                var floorAt = at + Vector3.up * Step * lvl;
+                var surface = floorAt + Vector3.up * 0.12f;
+                if (IsStair(c)) Put("StairsTall", floorAt, c == '^' ? 180f : c == 'v' ? 0f : c == '>' ? -90f : 90f);
+                else if (c == ',') Put("Planks", floorAt);
                 else
                 {
-                    int lvl = Lvl(x, y);
-                    for (int k = 0; k < lvl * 2; k++) Put("Plinth", at + Vector3.up * 0.48f * k);
-                    var floorAt = at + Vector3.up * Step * lvl;
-                    var top = floorAt + Vector3.up * 0.12f;
-                    if (IsStair(c)) Put("StairsTall", floorAt, c == '^' ? 180f : c == 'v' ? 0f : c == '>' ? -90f : 90f);
-                    else if (c == ',') Put("Planks", floorAt);
-                    else if (c == 'u') Put("Puddle", floorAt, rng.Next(4) * 90f);
-                    else if (c == '=') Put("Bridge", floorAt, 90f);
-                    else
-                    {
-                        Put("Tile" + ((x + y) % 4), floorAt);
-                        if (c == 'P') Put("Pillar", floorAt);
-                        if (c == 'F') { Put("Brazier", top); Fire(top + Vector3.up * 1.1f); }
-                        if (c == 'c') Put("Crate", top + new Vector3(0.1f, 0f, 0.1f), rng.Next(40) - 20);
-                        if (c == 'o') Put("Barrel", top);
-                        if (c == 'x') Put("Bones", top, rng.Next(360));
-                        if (c == 'r') Put("Rubble", top, rng.Next(360));
-                        if (c == 'k') Put("Key", top, 30f);
-                    }
+                    Put("Tile" + ((x + y) % 4), floorAt);
+                    if (c == 'P') Put("Pillar", floorAt);
+                    if (c == 'F') { Put("Brazier", surface); Fire(surface + Vector3.up * 1.1f); }
+                    if (c == 'c') Put("Crate", surface + new Vector3(0.1f, 0f, 0.1f), rng.Next(40) - 20);
+                    if (c == 'o') Put("Barrel", surface);
+                    if (c == 'x') Put("Bones", surface, rng.Next(360));
+                    if (c == 'n') Put("Candles", surface, rng.Next(360));
+                    if (c == 'g') Put("Gold", surface, rng.Next(360));
+                    if (c == 'E') Beam(at);
                 }
-                if (c != '=')
-                {
-                    Put("EdgeRock" + (1 + rng.Next(3)), at, rng.Next(4) * 90f);
-                    if (rng.NextDouble() < 0.4) Put("EdgeRock" + (1 + rng.Next(3)), at + Vector3.down * 0.35f, rng.Next(4) * 90f);
-                }
+                Put("EdgeRock" + (1 + rng.Next(3)), at, rng.Next(4) * 90f);
             }
             for (int k = 0; k < 18; k++)
             {
                 float a = (float)rng.NextDouble() * Mathf.PI * 2f, r = w * 0.6f + (float)rng.NextDouble() * 4f;
                 Put("FloatRock" + (1 + rng.Next(2)), new Vector3(Mathf.Cos(a) * r, -1f - (float)rng.NextDouble() * 3f, Mathf.Sin(a) * r * 0.75f), rng.Next(360));
             }
-            dark = false;
-            foreach (var (fig, x, y) in figures)
+            foreach (var (fig, x, y, key) in figures)
             {
-                var f = Put("Assets/Art/Figures/" + fig + ".fbx", Cell(x, y) + Vector3.up * Top(x, y), 0f);   // no base: the user's call
-                if (f != null) f.transform.localScale = Vector3.one * FigureScale;
+                var at = Cell(x, y) + Vector3.up * Top(x, y);
+                var f = Put("Assets/Art/Figures/" + (fig ?? "Thief") + ".fbx", at, fig == null ? 180f : 0f);   // no base: the user's call
+                if (f == null) continue;
+                f.transform.localScale = Vector3.one * FigureScale;
+                if (fig == null) Tint(f, Palette.Hex("#7E9A8A"));   // an enemy stand-in until the enemy models exist
+                if (key)
+                {
+                    var k = Put("Key", at + Vector3.up * 2.3f);
+                    if (k != null) { k.transform.rotation = Quaternion.Euler(-90f, 0f, 0f) * k.transform.rotation; k.transform.localScale = Vector3.one * 2.2f; Tint(k, new Color(1.6f, 1.3f, 0.7f)); }
+                }
             }
+        }
+
+        // the exit's marker: a tall shaft of cold light standing over the cell, seen even through the unexplored dark
+        static void Beam(Vector3 at)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.position = at + Vector3.up * 7f;
+            go.transform.localScale = new Vector3(0.6f, 7f, 0.6f);
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = beamMat;
+            r.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         public static void Take()
@@ -214,16 +258,17 @@ namespace Jam.Editor
             int i = System.Array.IndexOf(args, "-shotdir");
             string dir = i >= 0 && i + 1 < args.Length ? args[i + 1] : "Screenshots";
             Directory.CreateDirectory(dir);
-            Shot(Small, null, new[] { ("Warrior", 3, 1), ("Thief", 2, 2), ("Priestess", 5, 1) }, 1f, Vector3.zero, Path.Combine(dir, "level_small.png"));
-            var party = new[] { ("Warrior", 4, 4), ("Thief", 2, 3), ("Priestess", 5, 2) };
-            Shot(Big, BigHeight, party, 1f, Vector3.zero, Path.Combine(dir, "level_big.png"));
-            Shot(Big, BigHeight, party, 0.5f, new Vector3(-3f, 0f, 1f), Path.Combine(dir, "level_big_close.png"));
+            var party = new (string, int, int, bool)[] { ("Warrior", 3, 3, false), ("Thief", 2, 2, false), ("Priestess", 4, 2, false), (null, 17, 4, true), (null, 14, 6, false) };
+            Shot(Maze, MazeHeight, party, 1f, Vector3.zero, Path.Combine(dir, "level_maze.png"));
+            Shot(Maze, MazeHeight, party, 0.5f, new Vector3(-5f, 0f, -3f), Path.Combine(dir, "level_maze_close.png"));
         }
 
-        static void Shot(string[] map, string[] heights, (string, int, int)[] figures, float zoom, Vector3 focus, string path)
+        static void Shot(string[] map, string[] heights, (string, int, int, bool)[] figures, float zoom, Vector3 focus, string path)
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             rng = new System.Random(7);
+            fogMat = Unlit(Palette.Hex("#0D0A12"));
+            beamMat = Unlit(Palette.Hex("#5FE0D0") * 2.5f);
             Build(map, heights, figures);
             Lights();
             Master(map[0].Length, map.Length);
@@ -233,11 +278,11 @@ namespace Jam.Editor
             cam.fieldOfView = 40f;
             cam.farClipPlane = 300f;
             cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
-            var bounds = new Bounds(focus, new Vector3(map[0].Length * 1.25f + 1f, 0f, map.Length * 1.25f + 1f)); // room for the yaw and the walls
+            var bounds = new Bounds(focus, new Vector3(map[0].Length * 1.2f + 1f, 0f, map.Length * 1.2f + 1f));
             const int W = 1920, H = 1080;
             cam.aspect = (float)W / H;
-            var rot = Quaternion.Euler(46f, 18f, 0f);
-            cam.transform.SetPositionAndRotation(bounds.center - rot * Vector3.forward * TableCamera.FitDistance(bounds, 40f, cam.aspect, 46f) * zoom, rot);
+            var rot = Quaternion.Euler(52f, 15f, 0f);
+            cam.transform.SetPositionAndRotation(bounds.center + Vector3.up * 2f - rot * Vector3.forward * TableCamera.FitDistance(bounds, 40f, cam.aspect, 52f) * zoom, rot);
             var rt = new RenderTexture(W, H, 24);
             cam.targetTexture = rt;
             cam.Render(); cam.Render();
@@ -286,7 +331,6 @@ namespace Jam.Editor
 
         static void Fire(Vector3 at, float size)
         {
-            if (dark) return;   // an unopened zone's fires aren't lit yet
             var l = new GameObject("Fire").AddComponent<Light>();
             l.type = LightType.Point;
             l.color = Palette.Candle;

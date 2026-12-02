@@ -596,6 +596,113 @@ def key():
     return o
 
 
+WALL_H = 3.2   # the dungeon's walls: about three times a figure (Demeo's scale), floors one level apart are 0.96 m
+
+
+def face_niche(name, height, seed):
+    """A wall face with a blind arch: the big-block face with a tall recessed niche (dark) under a round arch of voussoirs,
+    a carved panel and a skull on a little shelf in it; breaks up long walls the way Demeo's carved panels do."""
+    rng = random.Random(seed)
+    objs = [box((CELL, 0.1, 0.22), (0, -0.05, 0.11), "wall_trim", bevel=0.02, name="plinth")]
+    for sx in (-1, 1):   # side piers of big blocks
+        z = 0.22
+        while z < height - 0.3:
+            h = min(rng.uniform(0.38, 0.5), height - 0.16 - z)
+            objs.append(box((0.24, 0.08, h - 0.03), (sx * 0.38, -0.04, z + h / 2), "wall_face", bevel=0.015, name="pier"))
+            z += h
+    objs.append(box((0.52, 0.03, 1.9), (0, -0.015, 0.22 + 0.95), "wall_top", name="niche"))
+    for k in range(7):
+        a = math.pi * k / 6
+        objs.append(box((0.16, 0.1, 0.14), (0.27 * math.cos(a), -0.05, 2.12 + 0.27 * math.sin(a)), "wall_face_light",
+                        bevel=0.015, rot=(0, -(a - math.pi / 2), 0), name="voussoir"))
+    z = 2.5
+    while z < height - 0.3:
+        h = min(0.4, height - 0.16 - z)
+        objs.append(box((0.5, 0.08, h - 0.03), (0, -0.04, z + h / 2), "wall_face", bevel=0.015, name="block"))
+        z += h
+    objs.append(box((0.4, 0.14, 0.05), (0, -0.07, 0.9), "wall_trim", name="shelf"))
+    skull = rock(9, (0.08, 0.07, 0.07), "skull", "bone")
+    skull.data.transform(Matrix.Translation((0.0, -0.08, 0.98)))
+    objs.append(skull)
+    objs.append(box((CELL, 0.14, 0.16), (0, -0.06, height - 0.08), "wall_trim", bevel=0.02, name="cornice"))
+    return join(objs, name)
+
+
+def tower():
+    """A tower on a wall cell, taller than the walls (4.6 m): a square shaft of big blocks with a jutting crenellated top."""
+    rng = random.Random(77)
+    H = WALL_H + 1.4
+    objs = [box((CELL, CELL, H - 0.4), (0, 0, (H - 0.4) / 2), "wall_trim", name="core")]
+    for side in range(4):
+        rot = Matrix.Rotation(math.pi / 2 * side, 4, "Z")
+        z = 0.0
+        while z < H - 0.8:
+            h = min(rng.uniform(0.4, 0.55), H - 0.4 - z)
+            x = -0.5
+            while x < 0.48:
+                w = rng.uniform(0.35, 0.55)
+                u0, u1 = x, min(x + w, 0.5)
+                b = box((u1 - u0 - 0.03, 0.06, h - 0.03), ((u0 + u1) / 2, -0.52, z + h / 2), "wall_face" if rng.random() > 0.2 else "wall_face_light", name="block")
+                b.data.transform(rot)
+                objs.append(b)
+                x += w
+            z += h
+    objs.append(box((1.24, 1.24, 0.25), (0, 0, H - 0.4 + 0.12), "wall_face_light", bevel=0.03, name="corbel"))
+    for i in range(4):
+        for j in range(4):
+            if i in (0, 3) or j in (0, 3):
+                if (i + j) % 2 == 0:
+                    objs.append(box((0.26, 0.26, 0.3), (-0.45 + i * 0.3, -0.45 + j * 0.3, H - 0.15 + 0.13), "wall_face", bevel=0.02, name="merlon"))
+    objs.append(box((1.0, 1.0, 0.02), (0, 0, H - 0.14), "wall_top", name="roof"))
+    return join(objs, "Tower")
+
+
+def cobweb():
+    """A cobweb across a wall's inner corner: a fan of thin threads (flat, both faces)."""
+    objs = []
+    for k in range(5):
+        a = math.pi / 2 * k / 4
+        objs.append(box((0.6, 0.008, 0.008), (0.3 * math.cos(a), 0.3 * math.sin(a), 0), "bone", rot=(0, 0, a), name="thread"))
+    for r in (0.18, 0.34, 0.5):
+        for k in range(4):
+            a0, a1 = math.pi / 2 * k / 4, math.pi / 2 * (k + 1) / 4
+            p, q = Vector((r * math.cos(a0), r * math.sin(a0))), Vector((r * math.cos(a1), r * math.sin(a1)))
+            m = (p + q) / 2
+            objs.append(box(((q - p).length, 0.008, 0.008), (m.x, m.y, 0), "bone", rot=(0, 0, math.atan2(q.y - p.y, q.x - p.x)), name="ring"))
+    return join(objs, "Cobweb")
+
+
+def candles():
+    """Three candles of different heights in a puddle of wax, for shelves and floors."""
+    objs = [prism(9, 0.16, 0.015, (0, 0, 0), "wax", top=0.15, name="pool")]
+    for (x, y, h) in ((0, 0, 0.22), (0.08, 0.05, 0.14), (-0.06, 0.07, 0.1)):
+        objs.append(prism(7, 0.03, h, (x, y, 0.015), "wax", top=0.028, name="candle"))
+        objs.append(prism(4, 0.004, 0.03, (x, y, 0.015 + h), "iron", name="wick"))
+    o = join(objs, "Candles")
+    floor_up(o)
+    return o
+
+
+def gold():
+    """A small heap of gold coins."""
+    rng = random.Random(91)
+    objs = [prism(8, 0.06, 0.012, (rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), rng.uniform(0, 0.06)), "gold", name="coin") for _ in range(22)]
+    objs.append(prism(9, 0.18, 0.06, (0, 0, 0), "gold", top=0.06, name="heap"))
+    o = join(objs, "Gold")
+    floor_up(o)
+    return o
+
+
+def lock_icon():
+    """The floating LOCKED marker over a locked door: a big padlock, 0.6 m, facing -Y."""
+    objs = [box((0.5, 0.18, 0.4), (0, 0, 0.2), "brass", bevel=0.04, name="body"),
+            box((0.08, 0.2, 0.12), (0, -0.02, 0.2), "brass_dark", name="keyhole")]
+    for sx in (-1, 1):
+        objs.append(box((0.07, 0.07, 0.25), (sx * 0.16, 0, 0.52), "iron_edge", name="leg"))
+    objs.append(box((0.4, 0.07, 0.07), (0, 0, 0.63), "iron_edge", name="arc"))
+    return join(objs, "LockIcon")
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
@@ -612,6 +719,8 @@ PARTS = {
     "PostTall": lambda: wall_post("PostTall", 2.0, 111), "PostMid": lambda: wall_post("PostMid", 0.95, 112), "PostLow": lambda: wall_post("PostLow", 0.5, 113),
     "MassTall": lambda: mass("MassTall", 1.9), "MassLow": lambda: mass("MassLow", 0.7),
     "FaceTall1": lambda: face("FaceTall1", 1.9, 201), "FaceTall2": lambda: face("FaceTall2", 1.9, 202), "FaceLow": lambda: face("FaceLow", 0.7, 203),
+    "MassWall": lambda: mass("MassWall", WALL_H), "FaceWall1": lambda: face("FaceWall1", WALL_H, 211), "FaceWall2": lambda: face("FaceWall2", WALL_H, 212),
+    "FaceNiche": lambda: face_niche("FaceNiche", WALL_H, 213), "Tower": tower, "Cobweb": cobweb, "Candles": candles, "Gold": gold, "LockIcon": lock_icon,
     "Torch": torch, "Bones": bones, "Puddle": puddle_tile, "Chains": chains,
     "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,
     "FloatRock1": lambda: rock(21, (0.35, 0.3, 0.28), "FloatRock1"), "FloatRock2": lambda: rock(22, (0.6, 0.45, 0.4), "FloatRock2"),

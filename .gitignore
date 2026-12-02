@@ -38,3 +38,6 @@ __pycache__/
 # Claude API key for the live demo: never commit
 ClaudeKey.txt
 Screenshots/
+
+# third-party reference frames: study only, never published
+docs/research-local/
