@@ -55,7 +55,7 @@ namespace Jam
             {
                 var fig = map.Figures.First(f => f.X == u.Cell.X && f.Y == u.Cell.Y);
                 var go = level.PlaceFigure(fig.Model, u.Cell, fig.Key);
-                if (go != null) go.AddComponent<Figurine>().Unit = u;
+                if (go != null) go.GetComponent<Figurine>().Unit = u;
                 table.Figures[u] = go;
             }
 

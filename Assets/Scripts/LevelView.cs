@@ -72,12 +72,11 @@ namespace Jam
 
         bool Blocked(Ray ray, float distance)
         {
-            for (float t = 0.5f; t < distance - 0.3f; t += 0.25f)
+            for (float t = 0.5f; t < distance - 0.1f; t += 0.1f)
             {
                 var p = transform.InverseTransformPoint(ray.GetPoint(t));
                 int x = Mathf.RoundToInt(p.x + (Map.Width - 1) / 2f), y = Mathf.RoundToInt(p.z + (Map.Height - 1) / 2f);
-                char c = Map.At(x, y);
-                if (IsWall(c) && !IsDoor(c) && p.y < WallTop(x, y) - 0.05f) return true;
+                if (p.y < WallTop(x, y) - 0.05f) return true;   // walls, rock fill and fog of war alike
             }
             return false;
         }
@@ -300,6 +299,7 @@ namespace Jam
                     int lv = Mathf.Max(Mathf.Max(map.Level(x + 1, y), map.Level(x - 1, y)), Mathf.Max(map.Level(x, y + 1), map.Level(x, y - 1)));
                     float floorTop = TileH + Step * lv;
                     for (int k = 0; k < lv * 2; k++) Put("Plinth", at + Vector3.up * 0.48f * k);
+                    wallTop[x, y] = floorTop + WallH;
                     bool alongX = IsWall(At(x + 1, y)) || IsWall(At(x - 1, y));
                     Put(c == 'K' ? "LockedDoor" : c == 'D' ? "Door" : "InnerDoor", at + Vector3.up * floorTop, alongX ? 0f : 90f);
                     var lintel = Put("MassWall", at + Vector3.up * (floorTop + 1.9f));
@@ -311,7 +311,13 @@ namespace Jam
                     }
                     continue;
                 }
-                if (!Seen(x, y)) { Fog(at, TopXY(x, y) + WallH); if (c == 'E') Beam(at); continue; }
+                if (!Seen(x, y))
+                {
+                    wallTop[x, y] = TopXY(x, y) + WallH;
+                    Fog(at, wallTop[x, y]);
+                    if (c == 'E') Beam(at);
+                    continue;
+                }
 
                 int lvl = map.Level(x, y);
                 for (int k = 0; k < lvl * 2; k++) Put("Plinth", at + Vector3.up * 0.48f * k);
@@ -382,6 +388,7 @@ namespace Jam
             var f = Put(model ?? "Thief", ToWorld(c), model == null ? 180f : 0f);
             if (f == null) return null;
             f.transform.localScale = Vector3.one * FigureScale;
+            f.AddComponent<Figurine>().Rest = art.Get(model ?? "Thief").transform.rotation;
             if (model == null) Tint(f, Palette.Hex("#7E9A8A"));
             if (key)
             {

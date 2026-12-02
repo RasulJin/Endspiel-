@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Jam.Core;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace Jam
@@ -109,15 +110,43 @@ namespace Jam
         {
             var mouse = Mouse.current;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
-            var pos = mouse.position.ReadValue();
-            // a figure under the pointer wins over the floor behind it
+            HandlePointer(mouse.position.ReadValue());
+        }
+
+        // A click at this screen point; true if it reached the board (the UI swallows its own clicks).
+        public bool HandlePointer(Vector2 pos)
+        {
+            if (PointerOverUi(pos)) return false;
+            var unit = FigureAt(pos, 40f);   // a figure under the pointer wins over the floor behind it
+            if (unit != null) { ClickCell(unit.Cell); return true; }
+            if (Table.Level.TryCell(Table.Camera.ScreenPointToRay(pos), out var cell)) { ClickCell(cell); return true; }
+            return true;
+        }
+
+        static readonly List<RaycastResult> hits = new();
+
+        // By position, not IsPointerOverGameObject, which depends on the UI module having processed this frame's press.
+        public bool PointerOverUi(Vector2 pos)
+        {
+            if (EventSystem.current == null) return false;
+            hits.Clear();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = pos }, hits);
+            return hits.Any(h => h.module is UnityEngine.UI.GraphicRaycaster && h.gameObject.GetComponentInParent<UnityEngine.UI.Selectable>() != null);
+        }
+
+        public Unit FigureAt(Vector2 pos, float radius)
+        {
+            Unit best = null;
+            float bestD = radius;
             foreach (var (unit, fig) in Table.Figures)
             {
-                if (fig == null || !unit.Alive) continue;
+                if (fig == null || !unit.Alive || !Table.Level.Revealed.Contains(unit.Cell)) continue;
                 var p = Table.Camera.WorldToScreenPoint(fig.transform.position + Vector3.up * 0.6f);
-                if (p.z > 0f && Vector2.Distance(new Vector2(p.x, p.y), pos) < 40f) { ClickCell(unit.Cell); return; }
+                if (p.z <= 0f) continue;
+                float d = Vector2.Distance(new Vector2(p.x, p.y), pos);
+                if (d < bestD) { bestD = d; best = unit; }
             }
-            if (Table.Level.TryCell(Table.Camera.ScreenPointToRay(pos), out var cell)) ClickCell(cell);
+            return best;
         }
     }
 }

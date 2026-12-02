@@ -9,6 +9,7 @@ namespace Jam
     {
         public const float HopHeight = 0.4f, HopSeconds = 0.35f;
         public Unit Unit;
+        public Quaternion Rest = Quaternion.identity;   // the model's own root turn (Blender's axes): looking down +Z
         public bool Busy { get; private set; }
 
         public IEnumerator HopTo(Vector3 to, float seconds = HopSeconds)
@@ -17,7 +18,7 @@ namespace Jam
             var from = transform.position;
             var flat = new Vector3(to.x - from.x, 0f, to.z - from.z);
             var startRot = transform.rotation;
-            var faceRot = flat.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(flat) * Quaternion.Inverse(Quaternion.LookRotation(Vector3.forward)) * BaseRotation() : startRot;
+            var faceRot = flat.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(flat) * Rest : startRot;
             for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(seconds, 1e-3f))
             {
                 float k = Mathf.SmoothStep(0f, 1f, t);
@@ -28,15 +29,6 @@ namespace Jam
             transform.position = to;
             transform.rotation = faceRot;
             Busy = false;
-        }
-
-        // The FBX root carries Blender's axis turn; turning the figure keeps it and spins about world up.
-        Quaternion baseRot;
-        bool hasBase;
-        Quaternion BaseRotation()
-        {
-            if (!hasBase) { baseRot = transform.rotation; hasBase = true; }
-            return Quaternion.Euler(0f, -transform.rotation.eulerAngles.y + baseRot.eulerAngles.y, 0f) * transform.rotation;
         }
     }
 }

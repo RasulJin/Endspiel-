@@ -23,11 +23,10 @@ namespace Jam
             hud.message = Label(go.transform, "Message", new Vector2(0.5f, 1f), new Vector2(0f, -60f), 40);
             hud.actions = Label(go.transform, "Actions", new Vector2(0f, 0f), new Vector2(220f, 60f), 32);
             hud.EndTurn = MakeButton(go.transform, "Конец хода", new Vector2(1f, 0f), new Vector2(-180f, 70f));
-            if (Object.FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
-            {
-                var es = new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
-                es.transform.SetParent(parent, false);
-            }
+            // one event system for the whole game, not under the level's root: the next level is built before the old root
+            // is gone, and would find (and then lose) an event system parented there
+            if (UnityEngine.EventSystems.EventSystem.current == null)
+                new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
             return hud;
         }
 
