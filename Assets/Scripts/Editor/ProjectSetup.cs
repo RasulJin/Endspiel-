@@ -24,6 +24,7 @@ namespace Jam.Editor
             }
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             RendererSetup.Run();
+            ArtLibrarySync.Run();
             AssetDatabase.SaveAssets();
             Debug.Log("ProjectSetup: name, Mono, Table scene, renderer settings");
         }
