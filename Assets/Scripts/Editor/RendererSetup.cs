@@ -30,7 +30,8 @@ namespace Jam.Editor
 
             var graphics = new SerializedObject(GraphicsSettings.GetGraphicsSettings());
             var always = graphics.FindProperty("m_AlwaysIncludedShaders");
-            foreach (var shader in Shaders.Select(AssetDatabase.LoadAssetAtPath<Shader>))
+            // the game's own shaders, plus URP Unlit, which the fog of war, the exit beam and the move outline make at runtime
+            foreach (var shader in Shaders.Select(AssetDatabase.LoadAssetAtPath<Shader>).Append(Shader.Find("Universal Render Pipeline/Unlit")))
             {
                 if (Enumerable.Range(0, always.arraySize).Any(i => always.GetArrayElementAtIndex(i).objectReferenceValue == shader)) continue;
                 always.InsertArrayElementAtIndex(always.arraySize);
