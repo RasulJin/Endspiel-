@@ -14,6 +14,8 @@ namespace Jam
         public Match Match;
         public Dictionary<Unit, GameObject> Figures = new();
         public TableInput Input;
+        public Hud Hud;
+        public D20View Dice;
     }
 
     // Builds the game from code into the empty Table scene: the level diorama from its map, the void round it, the party
@@ -65,6 +67,9 @@ namespace Jam
             rig.Board = PartyBounds(table);
             rig.Snap();
             table.Camera = cam;
+            table.Hud = Hud.Create(root);
+            table.Dice = new GameObject("Dice").AddComponent<D20View>();
+            table.Dice.transform.SetParent(root, false);
             table.Input = root.gameObject.AddComponent<TableInput>();
             table.Input.Table = table;
             return table;
