@@ -704,23 +704,22 @@ def lock_icon():
 
 
 def wall_cap(seed):
-    """The top of a wall cell, so it isn't a flat slab: a 2 x 2 lay of big rough stones at uneven heights (0.1-0.4 m),
-    now and then one missing or knocked askew, and a loose chunk or two. Origin on the wall's top surface."""
+    """The top course of a wall cell, laid as part of the wall: two rows of the same big dressed blocks as the faces
+    (0.36 m courses, 0.35-0.5 wide, 3 cm joints), square to the wall and flush with its edges — nothing askew or loose.
+    It is worn, not tidy: each block sits up to 0.14 m lower than the next and about one in six is missing, leaving a
+    notch down to the dark core. Origin on the wall's top surface (the mass under it); it adds 0.36 m."""
     rng = random.Random(seed)
-    objs = []
-    for i in range(2):
-        for j in range(2):
-            if rng.random() < 0.18:
-                continue
-            h = rng.uniform(0.1, 0.4)
-            objs.append(box((rng.uniform(0.38, 0.5), rng.uniform(0.38, 0.5), h), (-0.25 + i * 0.5 + rng.uniform(-0.03, 0.03), -0.25 + j * 0.5 + rng.uniform(-0.03, 0.03), h / 2),
-                            "wall_face_light" if rng.random() < 0.35 else "wall_face", bevel=0.035,
-                            rot=(rng.uniform(-0.08, 0.08), rng.uniform(-0.08, 0.08), rng.uniform(-0.15, 0.15)), name="capstone"))
-    for _ in range(rng.randint(0, 2)):
-        objs.append(box((0.16, 0.13, 0.1), (rng.uniform(-0.35, 0.35), rng.uniform(-0.35, 0.35), 0.43), "wall_face", bevel=0.02,
-                        rot=(rng.random(), rng.random(), rng.random()), name="chunk"))
-    if not objs:
-        objs.append(box((0.45, 0.45, 0.15), (0, 0, 0.075), "wall_face", bevel=0.03, name="capstone"))
+    objs = [box((CELL - 0.04, CELL - 0.04, 0.12), (0, 0, 0.06), "wall_trim", name="core")]   # the dark core the notches show
+    for yy in (-0.25, 0.25):
+        x = -CELL / 2 - (0.2 if yy > 0 else 0.0)
+        while x < CELL / 2 - 0.04:
+            w = rng.uniform(0.35, 0.5)
+            u0, u1 = max(x, -CELL / 2), min(x + w, CELL / 2)
+            if u1 - u0 > 0.1 and rng.random() > 0.16:
+                h = 0.36 - rng.choice((0.0, 0.0, 0.04, 0.09, 0.14))
+                objs.append(box((u1 - u0 - 0.03, 0.47, h - 0.02), ((u0 + u1) / 2, yy, h / 2), "wall_face_light" if rng.random() < 0.25 else "wall_face",
+                                bevel=0.02, name="block"))
+            x += w
     return join(objs, "WallCap%d" % seed)
 
 

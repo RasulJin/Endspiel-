@@ -174,7 +174,7 @@ namespace Jam.Editor
                         continue;
                     }
                     { var m = Put("MassWall", at); if (m != null) m.transform.localScale = new Vector3(1f, top / 3.24f, 1f); }
-                    Put("WallCap" + (1 + rng.Next(4)), at + Vector3.up * top, rng.Next(4) * 90f);   // an uneven top, not a flat slab
+                    Put("WallCap" + (1 + rng.Next(4)), at + Vector3.up * top, rng.Next(2) * 180f);   // the wall's own top course, worn uneven
                     foreach (var (dx, dy, yawF) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
                     {
                         if (!Seen(x + dx, y + dy)) continue;
