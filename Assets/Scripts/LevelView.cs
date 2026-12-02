@@ -343,6 +343,40 @@ namespace Jam
         }
 
         // A figure model on a cell (heroes face the far side, enemies the player); enemies are a tinted stand-in for now.
+        // The cells a selected hero can go to, outlined like Demeo's: a glowing strip along every edge of the set that does not
+        // border another cell in it, just over the floor. An empty set clears it.
+        public int HighlightCount { get; private set; }
+        Transform highlight;
+        Material glowMat;
+
+        public void Highlight(IEnumerable<Cell> cells)
+        {
+            if (highlight != null) { if (Application.isPlaying) Destroy(highlight.gameObject); else DestroyImmediate(highlight.gameObject); }
+            var set = new HashSet<Cell>(cells);
+            HighlightCount = set.Count;
+            if (set.Count == 0) return;
+            highlight = new GameObject("Highlight").transform;
+            highlight.SetParent(transform, false);
+            if (glowMat == null) glowMat = Unlit(Palette.Hex("#FFE9A0") * 2.2f);
+            foreach (var c in set)
+            {
+                var centre = ToWorld(c) + Vector3.up * 0.03f;
+                foreach (var (dx, dy, _) in Sides)
+                {
+                    if (set.Contains(new Cell(c.X + dx, c.Y + dy)) && Map.Level(c.X + dx, c.Y + dy) == Map.Level(c.X, c.Y)) continue;
+                    var strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    strip.name = "Edge";
+                    DestroyCollider(strip);
+                    strip.transform.SetParent(highlight, false);
+                    strip.transform.position = centre + new Vector3(dx * 0.45f, 0f, dy * 0.45f);
+                    strip.transform.localScale = dx != 0 ? new Vector3(0.05f, 0.02f, 0.92f) : new Vector3(0.92f, 0.02f, 0.05f);
+                    var r = strip.GetComponent<Renderer>();
+                    r.sharedMaterial = glowMat;
+                    r.shadowCastingMode = ShadowCastingMode.Off;
+                }
+            }
+        }
+
         public GameObject PlaceFigure(string model, Cell c, bool key)
         {
             var f = Put(model ?? "Thief", ToWorld(c), model == null ? 180f : 0f);

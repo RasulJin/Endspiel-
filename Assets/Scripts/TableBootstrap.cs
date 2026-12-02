@@ -13,6 +13,7 @@ namespace Jam
         public LevelView Level;
         public Match Match;
         public Dictionary<Unit, GameObject> Figures = new();
+        public TableInput Input;
     }
 
     // Builds the game from code into the empty Table scene: the level diorama from its map, the void round it, the party
@@ -51,7 +52,9 @@ namespace Jam
             foreach (var u in units)
             {
                 var fig = map.Figures.First(f => f.X == u.Cell.X && f.Y == u.Cell.Y);
-                table.Figures[u] = level.PlaceFigure(fig.Model, u.Cell, fig.Key);
+                var go = level.PlaceFigure(fig.Model, u.Cell, fig.Key);
+                if (go != null) go.AddComponent<Figurine>().Unit = u;
+                table.Figures[u] = go;
             }
 
             var camGo = new GameObject("Camera") { tag = "MainCamera" };
@@ -62,6 +65,8 @@ namespace Jam
             rig.Board = PartyBounds(table);
             rig.Snap();
             table.Camera = cam;
+            table.Input = root.gameObject.AddComponent<TableInput>();
+            table.Input.Table = table;
             return table;
         }
 
