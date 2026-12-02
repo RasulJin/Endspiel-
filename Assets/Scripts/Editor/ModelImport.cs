@@ -14,7 +14,7 @@ namespace Jam.Editor
     public class ModelImport : AssetPostprocessor
     {
         const string MaterialPath = "Assets/Art/AshenLitVertex.mat", ShaderPath = "Assets/Shaders/AshenLit.shader";
-        static readonly string[] Folders = { "Assets/Art/Props" };
+        static readonly string[] Folders = { "Assets/Art/Props", "Assets/Art/Figures" };
         const string HeroFolder = "Assets/Art/Hero";
         static readonly string[] Listed = Folders.Append(HeroFolder).ToArray();
 

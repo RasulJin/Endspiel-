@@ -1,0 +1,221 @@
+"""DungeonJam's table kit (Blender, headless, deterministic), after docs/art-refs/01-tavern-table.png.
+
+    BLENDER=".../Blender.app/Contents/MacOS/Blender"
+    "$BLENDER" -b --factory-startup --python Tools/Blender/kit.py -- [--only Part,Part] [--renders DIR]
+
+Builds the dungeon map's pieces and the table round them, paints each with ink_paint.finish (palette from docs/palette.json,
+materials named after its keys), exports Assets/Art/Props/<Part>.fbx and prints one JSON line per part with its triangle
+count and size. Units are metres, 1 map cell = 1 m. Every part stands on z = 0 centred over the origin, its front -Y
+(Blender) = the player's side; Unity sees Blender (x, y, z) as (x, z, y).
+"""
+import bpy, bmesh, json, math, os, random, sys
+from mathutils import Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import ink_paint
+from board import box, prism, make, cut, join, chip, mat, reset, wedge
+
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+OUT = os.path.join(ROOT, "Assets", "Art", "Props")
+PALETTE = json.load(open(os.path.join(ROOT, "docs", "palette.json")))
+CELL, TILE, TILE_H = 1.0, 0.96, 0.12
+MAX_TRIS = 2500
+
+
+def cli():
+    a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    opt = {"only": None, "renders": None}
+    for i in range(0, len(a) - 1, 2):
+        opt[a[i].lstrip("-")] = a[i + 1]
+    return opt
+
+
+def floor_up(o):
+    zs = [v.co.z for v in o.data.vertices]
+    low = min(zs)
+    for v in o.data.vertices:
+        v.co.z -= low
+
+
+# ---------------------------------------------------------------- parts
+
+def tile(variant):
+    """A 0.96 m stone slab, chamfered; variants 0-1 dark and 2-3 light (the map's checker), each with a few thin jagged
+    cracks cut as V grooves and a chipped corner on odd variants."""
+    rng = random.Random(variant * 7 + 1)
+    material = "dungeon_light" if variant >= 2 else "dungeon_stone"
+    t = box((TILE, TILE, TILE_H), (0, 0, TILE_H / 2), material, bevel=0.025, segs=2, name="tile")
+    cutters = []
+    for _ in range(2):
+        p = Vector((rng.uniform(-0.35, 0.35), rng.uniform(-0.35, 0.35)))
+        a = rng.uniform(0, math.pi)
+        for _ in range(3):
+            a += rng.uniform(-0.7, 0.7)
+            q = p + Vector((math.cos(a), math.sin(a))) * rng.uniform(0.08, 0.16)
+            q.x, q.y = max(-0.42, min(0.42, q.x)), max(-0.42, min(0.42, q.y))
+            cutters.append(wedge(p, q, TILE_H, 0.022, 0.025))
+            p = q
+    if variant % 2 == 1:
+        sx, sy = rng.choice([(-1, -1), (1, -1), (1, 1), (-1, 1)])
+        cutters.append(chip((sx * TILE / 2, sy * TILE / 2), 0.14, TILE_H))
+    o = cut(t, cutters)
+    o.name = o.data.name = "Tile%d" % variant
+    return o
+
+
+def bricks(width, height, depth, rng, broken=0.0, material="dungeon_stone"):
+    """A wall of chunky bevelled bricks in courses 0.24 high, staggered; `broken` drops that share of the top course's
+    bricks and lowers the rest a little, so the top reads as ruined."""
+    objs, z, course = [], 0.0, 0
+    bh = 0.24
+    while z + bh <= height + 1e-6:
+        top = z + bh > height - bh + 1e-6
+        x = -width / 2 - (0.17 if course % 2 else 0.0)
+        while x < width / 2 - 0.05:
+            bw = rng.uniform(0.3, 0.42)
+            x0, x1 = max(x, -width / 2), min(x + bw, width / 2)
+            if x1 - x0 > 0.08 and not (top and rng.random() < broken):
+                h = bh - 0.02 - (rng.uniform(0, 0.06) if top and broken else 0)
+                d = depth - rng.uniform(0, 0.04)
+                objs.append(box((x1 - x0 - 0.02, d, h), ((x0 + x1) / 2, rng.uniform(-0.015, 0.015), z + h / 2), material,
+                                bevel=0.03, segs=1, rot=(0, 0, rng.uniform(-0.03, 0.03)), name="brick"))
+            x += bw
+        z += bh
+        course += 1
+    return objs
+
+
+def wall(name, broken):
+    """One map cell's wall: a block of bricks 0.96 wide, 0.72 high, 0.9 deep on its own tile."""
+    rng = random.Random(len(name) * 13 + int(broken * 10))
+    objs = bricks(TILE, 0.72, 0.9, rng, broken)
+    for o in objs:
+        o.data.transform(Matrix.Translation((0, 0, TILE_H)))
+    objs.append(tile(0))
+    if broken:   # rubble at its foot
+        for i in range(4):
+            objs.append(box((0.12, 0.1, 0.08), (rng.uniform(-0.35, 0.35), -0.42 + rng.uniform(-0.04, 0.04), TILE_H + 0.04), "dungeon_stone",
+                            bevel=0.02, rot=(rng.random(), rng.random(), rng.random()), name="rubble"))
+    o = join(objs, name)
+    floor_up(o)
+    return o
+
+
+def door():
+    """A wooden door in an arched stone frame, standing on its cell's back edge (+Y), facing the player (-Y)."""
+    rng = random.Random(5)
+    objs = []
+    for sx in (-1, 1):   # jambs: stacked blocks
+        for k in range(4):
+            objs.append(box((0.2, 0.3, 0.22), (sx * 0.38, 0.3, TILE_H + 0.12 + k * 0.24), "dungeon_stone", bevel=0.03, name="jamb"))
+    for k in range(7):   # the arch: wedge-ish blocks round a half circle
+        a = math.pi * k / 6
+        r = 0.38
+        objs.append(box((0.2, 0.3, 0.16), (r * math.cos(a), 0.3, TILE_H + 1.0 + r * 0.6 * math.sin(a)), "dungeon_stone",
+                        bevel=0.03, rot=(0, -(a - math.pi / 2), 0), name="arch"))
+    leaf = box((0.56, 0.08, 1.0), (0, 0.3, TILE_H + 0.5), "wood_plank", bevel=0.01, name="leaf")
+    objs.append(leaf)
+    objs.append(prism(12, 0.28, 0.08, (0, 0.34, TILE_H + 1.0), "wood_plank", rot=0, name="leaftop"))
+    objs[-1].data.transform(Matrix.Translation((0, 0.34, TILE_H + 1.0)) @ Matrix.Rotation(math.pi / 2, 4, "X") @ Matrix.Translation((0, -0.34, -TILE_H - 1.0)))
+    for z in (0.3, 0.8):  # iron bands
+        objs.append(box((0.6, 0.1, 0.05), (0, 0.29, TILE_H + z), "iron", name="band"))
+    objs.append(box((0.06, 0.06, 0.06), (0.18, 0.24, TILE_H + 0.55), "brass", name="ring"))
+    objs.append(tile(1))
+    o = join(objs, "Door")
+    floor_up(o)
+    return o
+
+
+def table():
+    """The tavern table under the map: a 12 x 10 m top of planks 0.3 thick with gaps and worn ends, on four thick legs."""
+    rng = random.Random(3)
+    objs = []
+    W, D, T, LEG = 12.0, 10.0, 0.3, 3.2
+    n = 10
+    for i in range(n):
+        y = -D / 2 + D * (i + 0.5) / n
+        objs.append(box((W - rng.uniform(0, 0.25), D / n - 0.05, T), (rng.uniform(-0.08, 0.08), y, LEG + T / 2 + rng.uniform(-0.01, 0.01)),
+                        "wood_table", bevel=0.04, segs=1, name="plank"))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            objs.append(box((0.6, 0.6, LEG), (sx * (W / 2 - 0.8), sy * (D / 2 - 0.8), LEG / 2), "wood_plank", bevel=0.05, name="leg"))
+        objs.append(box((W - 1.6, 0.3, 0.4), (0, sx * (D / 2 - 0.8), LEG - 0.4), "wood_plank", bevel=0.04, name="apron"))
+    o = join(objs, "Table")
+    floor_up(o)
+    return o
+
+
+def candle():
+    """The thick candle of the reference: a wax pillar 0.5 round with drips, in a brass dish on a short foot."""
+    objs = [prism(10, 0.42, 0.06, (0, 0, 0), "brass_dark", top=0.36, name="foot"),
+            prism(10, 0.16, 0.22, (0, 0, 0.06), "brass_dark", top=0.12, name="stem"),
+            prism(12, 0.5, 0.12, (0, 0, 0.28), "brass", top=0.56, name="dish"),
+            prism(10, 0.27, 0.95, (0, 0, 0.4), "wax", top=0.25, name="wax")]
+    rng = random.Random(9)
+    for i in range(6):   # drips: thin bars down the pillar's side
+        a = 2 * math.pi * i / 6 + rng.uniform(-0.2, 0.2)
+        length = rng.uniform(0.25, 0.6)
+        objs.append(box((0.07, 0.05, length), (0.27 * math.cos(a), 0.27 * math.sin(a), 1.35 - length / 2), "wax",
+                        bevel=0.02, rot=(0, 0, a), name="drip"))
+    objs.append(prism(6, 0.02, 0.1, (0, 0, 1.35), "iron", top=0.012, name="wick"))
+    o = join(objs, "Candle")
+    floor_up(o)
+    return o
+
+
+PARTS = {
+    "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
+    "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
+    "Door": door, "Table": table, "Candle": candle,
+}
+
+
+# ---------------------------------------------------------------- pipeline
+
+def export(o, path):
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH"}, mesh_smooth_type="FACE",
+                             colors_type="SRGB", apply_scale_options="FBX_SCALE_UNITS", add_leaf_bones=False, bake_anim=False)
+
+
+def render(o, path):
+    """A quick look: workbench, vertex colours, a 3/4 camera framing the part."""
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.display.shading.color_type = "VERTEX"
+    scene.display.shading.light = "STUDIO"
+    scene.display.shading.show_cavity = True
+    scene.render.resolution_x, scene.render.resolution_y = 640, 480
+    size = max(o.dimensions) or 1.0
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    scene.collection.objects.link(cam)
+    centre = Vector((0, 0, o.dimensions.z / 2))
+    cam.location = centre + Vector((size * 1.0, -size * 1.9, size * 0.8))
+    cam.rotation_euler = (centre - cam.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera = cam
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam)
+
+
+def main():
+    opt = cli()
+    names = opt["only"].split(",") if opt["only"] else list(PARTS)
+    os.makedirs(OUT, exist_ok=True)
+    for name in names:
+        reset()
+        o = PARTS[name]()
+        ink_paint.finish(o, PALETTE)
+        tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
+        export(o, os.path.join(OUT, name + ".fbx"))
+        if opt["renders"]:
+            os.makedirs(opt["renders"], exist_ok=True)
+            render(o, os.path.join(opt["renders"], name + ".png"))
+        print(json.dumps({"part": name, "tris": tris, "size": [round(v, 2) for v in o.dimensions], "ok": tris <= MAX_TRIS}))
+
+
+if __name__ == "__main__":
+    main()
