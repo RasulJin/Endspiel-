@@ -15,7 +15,7 @@ namespace Jam.Editor
     public static class RendererSetup
     {
         const string RendererPath = "Assets/Settings/PC_Renderer.asset", PipelinePath = "Assets/Settings/PC_RPAsset.asset";
-        static readonly string[] Shaders = { "Assets/Shaders/AshenSky.shader", "Assets/Shaders/AshenFx.shader" };
+        static readonly string[] Shaders = { "Assets/Shaders/AshenSky.shader", "Assets/Shaders/AshenFx.shader", "Assets/Shaders/AshenLit.shader" };
 
         public static void Run()
         {
