@@ -52,5 +52,9 @@
   "grass": "#6E7A3E",
   "grass_dark": "#4A5A30",
   "plank_light": "#8A6242",
-  "puddle": "#4A5A6A"
+  "puddle": "#4A5A6A",
+  "wall_top": "#1E1C26",
+  "wall_face": "#4C4A58",
+  "wall_face_light": "#5E5C6C",
+  "wall_trim": "#3A3846"
 }

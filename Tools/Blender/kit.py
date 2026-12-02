@@ -500,6 +500,44 @@ def wall_post(name, height, seed):
     return join(objs, name)
 
 
+def mass(name, height):
+    """A wall cell as solid rock: a block exactly one cell square (so neighbours merge without a seam) and `height` tall,
+    its top dark (the light stays on the floor, where the play is), its sides plain; Unity adds a Face on every side that
+    looks onto floor."""
+    rng = random.Random(len(name) + int(height * 10))
+    objs = [box((CELL, CELL, height), (0, 0, height / 2), "wall_trim", name="core")]
+    for _ in range(3):   # a few loose stones and cracks on the dark top
+        objs.append(box((rng.uniform(0.15, 0.3), rng.uniform(0.15, 0.3), 0.04), (rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), height + 0.02),
+                        "wall_top", rot=(0, 0, rng.uniform(0, 3)), name="stone"))
+    top = box((CELL, CELL, 0.02), (0, 0, height - 0.005), "wall_top", name="top")
+    objs.append(top)
+    return join(objs, name)
+
+
+def face(name, height, seed):
+    """The face of a wall cell toward the floor: big dressed stone blocks in courses ~0.42 high with dark joints, a plinth
+    along the foot and a cornice along the top. It covers one cell's side (1 m wide) and stands 0.06 proud of the mass,
+    its back on y = 0 and its front toward -Y (Blender); Unity places it on the side facing the floor."""
+    rng = random.Random(seed)
+    objs = [box((CELL, 0.1, 0.22), (0, -0.05, 0.11), "wall_trim", bevel=0.02, name="plinth")]
+    z, course = 0.22, 0
+    top = height - 0.16
+    while z < top - 0.12:
+        h = min(rng.uniform(0.36, 0.46), top - z)
+        x = -CELL / 2 - (0.25 if course % 2 else 0.0)
+        while x < CELL / 2 - 0.05:
+            w = rng.uniform(0.38, 0.6)
+            u0, u1 = max(x, -CELL / 2), min(x + w, CELL / 2)
+            if u1 - u0 > 0.1:
+                objs.append(box((u1 - u0 - 0.03, 0.06 + rng.uniform(0, 0.02), h - 0.03), ((u0 + u1) / 2, -0.035, z + h / 2),
+                                "wall_face_light" if rng.random() < 0.25 else "wall_face", bevel=0.015, name="block"))
+            x += w
+        z += h
+        course += 1
+    objs.append(box((CELL, 0.14, 0.16), (0, -0.06, height - 0.08), "wall_trim", bevel=0.02, name="cornice"))
+    return join(objs, name)
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
@@ -513,6 +551,8 @@ PARTS = {
     "HalfMid": lambda: wall_half("HalfMid", 0.95, 0.1, 103), "HalfMidBroken": lambda: wall_half("HalfMidBroken", 0.9, 0.45, 104),
     "HalfLow": lambda: wall_half("HalfLow", 0.5, 0.06, 105),
     "PostTall": lambda: wall_post("PostTall", 2.0, 111), "PostMid": lambda: wall_post("PostMid", 0.95, 112), "PostLow": lambda: wall_post("PostLow", 0.5, 113),
+    "MassTall": lambda: mass("MassTall", 1.9), "MassLow": lambda: mass("MassLow", 0.7),
+    "FaceTall1": lambda: face("FaceTall1", 1.9, 201), "FaceTall2": lambda: face("FaceTall2", 1.9, 202), "FaceLow": lambda: face("FaceLow", 0.7, 203),
     "Torch": torch, "Bones": bones, "Puddle": puddle_tile, "Chains": chains,
     "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,
     "FloatRock1": lambda: rock(21, (0.35, 0.3, 0.28), "FloatRock1"), "FloatRock2": lambda: rock(22, (0.6, 0.45, 0.4), "FloatRock2"),

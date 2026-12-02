@@ -74,18 +74,28 @@ namespace Jam.Editor
                 float yaw = vertical && !horizontal ? 90f : 0f;
                 string floor = "Tile" + ((x + y) % 4);
                 if ("TBW".IndexOf(c) >= 0)   // cut away toward the player: low walls near, medium in the middle, tall only far
-                    c = y < h * 0.34f ? 'L' : y < h * 0.62f ? (c == 'B' ? 'b' : 'W') : c;
-                string wall = c switch { 'T' => "Tall", 'B' => "TallBroken", 'W' => "Mid", 'b' => "MidBroken", 'L' => "Low", _ => null };
-                if (wall != null)
+                    c = y < h * 0.3f ? 'L' : c;
+                if ("TBWLb".IndexOf(c) >= 0)
                 {
-                    // a thin wall on the cell's centre line: a post, and a half toward every wall neighbour, over a floor tile
-                    Put(floor, at);
-                    var foot = at + Vector3.up * 0.12f;
-                    Put("Post" + (wall.StartsWith("Tall") ? "Tall" : wall.StartsWith("Mid") ? "Mid" : "Low"), foot, rng.Next(4) * 90f);
-                    if (IsWall(At(x + 1, y))) Put("Half" + wall, foot, 0f);
-                    if (IsWall(At(x - 1, y))) Put("Half" + wall, foot, 180f);
-                    if (IsWall(At(x, y + 1))) Put("Half" + wall, foot, -90f);
-                    if (IsWall(At(x, y - 1))) Put("Half" + wall, foot, 90f);
+                    // a wall cell is solid rock (Demeo's way): a mass exactly one cell square with a dark top, and a face of
+                    // big stone blocks on every side that looks onto floor; tall, or low near the player so we see in
+                    bool low = c == 'L';
+                    Put(low ? "MassLow" : "MassTall", at);
+                    foreach (var (dx, dy, yawF) in new[] { (0, -1, 0f), (0, 1, 180f), (1, 0, -90f), (-1, 0, 90f) })
+                    {
+                        char n = At(x + dx, y + dy);
+                        if (n == ' ' || IsWall(n)) continue;
+                        var side = at + new Vector3(dx * 0.5f, 0.12f, dy * 0.5f);
+                        Put(low ? "FaceLow" : "FaceTall" + (1 + (x + y) % 2), side, yawF);
+                        if (!low && dy == -1)   // on a face toward the player: torches, now and then a banner or chains
+                        {
+                            double roll = rng.NextDouble();
+                            var front = at + new Vector3(0f, 0f, -0.57f);
+                            if (roll < 0.4) { Put("Torch", front + Vector3.up * 1.3f, 180f); Fire(front + new Vector3(0f, 1.8f, -0.28f), 0.4f); }
+                            else if (roll < 0.58) Put("Banner", front + Vector3.up * 0.55f, 180f);
+                            else if (roll < 0.72) Put("Chains", front + Vector3.up * 1.6f, 180f);
+                        }
+                    }
                 }
                 switch (c)
                 {
@@ -111,14 +121,6 @@ namespace Jam.Editor
                 {
                     Put("EdgeRock" + (1 + rng.Next(3)), at, rng.Next(4) * 90f);
                     if (rng.NextDouble() < 0.4) Put("EdgeRock" + (1 + rng.Next(3)), at + Vector3.down * 0.35f, rng.Next(4) * 90f);
-                }
-                // on a far wall's face, over open floor: torches (the dungeon's light), now and then a banner or chains
-                if ((c == 'T' || c == 'B') && "., ".IndexOf(At(x, y - 1)) >= 0 && At(x, y - 1) != ' ')
-                {
-                    double roll = rng.NextDouble();
-                    if (roll < 0.45) { Put("Torch", at + new Vector3(0f, 1.35f, -0.25f), 180f); Fire(at + new Vector3(0f, 1.85f, -0.53f), 0.4f); }
-                    else if (roll < 0.62) Put("Banner", at + new Vector3(0f, 0.7f, -0.26f), 180f);
-                    else if (roll < 0.78) Put("Chains", at + new Vector3(0f, 1.7f, -0.26f), 180f);
                 }
             }
             for (int k = 0; k < 16; k++)
