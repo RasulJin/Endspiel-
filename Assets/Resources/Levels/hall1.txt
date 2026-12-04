@@ -1,0 +1,77 @@
+# Зал 1 — «Сторожевой зал»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WW....................WW
+WW.F................F.WW
+WW......S......S......WW
+WW....................WW
+WW....................WW
+WW....................WW
+WWwwrrrrrwwwwwwrrrrrwwWW
+WWWW.....WWWWWW.....WWWW
+W.........WWWWF.......WW
+W.F......,,,,,........WW
+W........,.,,,........WW
+W.........wwww.....S..WW
+W.........WWWW........WW
+WwwwwwwwwwWWWWwwwwwwwwWW
+[height]
+444444444444444444444444
+444440044440044440044444
+444440044440044440044444
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+441100000111111000001144
+442200000222222000002244
+400000000033330000000044
+400000000000000000000044
+400000000000000000000044
+400000000011110000000044
+400000000022220000000044
+411111111133331111111144
+[start]
+2 1 8
+[foes]
+Swordsman 6 9
+Archer 13 12
+Swordsman 16 9
+Archer 9 12
+[doors]
+5 14
+11 14
+17 14
+[theme]
+void #22161F
+fire #FF9A4A
+glow #FF9A4A
+haze #8A4230
+gate #FFB860
+ember #FFB060
+vane 11,7
+vane 11,7
+vane 11,7
+vane 11,7
+[props]
+BannerRed 3 13.43 0 1.0
+Torch 9 13.43 0 1.35
+Torch 21 13.43 0 1.35
+Column 8 11 0 0 0.8
+ColumnStump 15 11 120 0 1
+Torch 1 5.43 0 1.35
+Torch 9 5.43 0 1.35
+Torch 21 5.43 0 1.35
+BannerRed 11 4.43 0 1.0
+Torch 13 4.43 0 1.35
+ColumnStump 19 2 200 0 1
+Rubble 3 2
+Bones 8 5 40
+Candles 1 1
+Rubble 20 5 70
+Bones 18 8 200
+RubblePile 9 2 30

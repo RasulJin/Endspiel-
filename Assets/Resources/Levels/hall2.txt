@@ -1,0 +1,83 @@
+# Зал 2 — «Логово инкубатора»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWW..................WWW
+WW..F..............F..WW
+WW......S.......S.....WW
+WW....................WW
+WW....................WW
+WWw.......wwww.......wWW
+WWWwrrrrrwWWWWwrrrrrwWWW
+WWWW.....WWWWWW.....WWWW
+W......S.WWWWWW.......WW
+W..F....,,,,,,....F...WW
+W.......,.,,.,........WW
+Ww....................WW
+WWwww............wwwwwWW
+     w...........W      
+     WwwwwwwwwwwwW      
+[height]
+444444444444444444444444
+444440044440044440044444
+444440044440044440044444
+444000000000000000000444
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+441000000011110000000144
+442100000122221000001244
+443200000233332000002344
+400000000333333000000044
+400000000000000000000044
+400000000000000000000044
+410000000000000000000044
+421110000000000001111144
+     1000000000002      
+     2111111111113      
+[start]
+7 1 8
+[foes]
+Incubator 12 11
+Archer 18 11
+Swordsman 6 11
+Swordsman 14 12
+[doors]
+5 15
+11 15
+17 15
+[theme]
+void #131F1C
+shade #2E4238
+sky #4E6A5E
+equator #324A42
+ground #1C2A22
+key #8EC8B0
+fire #FFA050
+glow #7EE04A
+haze #2E7A4A
+ember #9AF07A
+gate #B8E890
+vane 11,9
+vane 11,9
+vane 11,9
+vane 11,9
+[props]
+Torch 9 14.43 0 1.35
+Torch 21 13.43 0 1.35
+Pod1 8 12 0 0 0.9
+Pod2 16 12 0 0 0.8
+Torch 1 6.43 0 1.35
+Torch 21 6.43 0 1.35
+Mushrooms 7 6 0 0 1.4
+Torch 9 5.43 0 1.35
+BannerGreen 11 5.43 0 1.0
+Torch 13 5.43 0 1.35
+Root1 4 4 30
+Root2 19 6 120
+Mushrooms 3 13 0 0 0.6
+Bones 12 4 60
+SlimePool1 21 14 0 0 0.8
+SlimePool1 2 12 0 0 0.7

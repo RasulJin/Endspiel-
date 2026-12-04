@@ -6,14 +6,14 @@ namespace Jam.Editor
 {
     // One-time project settings, from code: unity run <project> -- -executeMethod Jam.Editor.ProjectSetup.Run
     // The game's name, Mono for Standalone (Windows builds from a Mac can't use IL2CPP), the empty Table scene that
-    // TableBootstrap fills at runtime as the only scene in the build, and RendererSetup's URP settings.
+    // Game fills at runtime as the only scene in the build, and RendererSetup's URP settings.
     public static class ProjectSetup
     {
         public const string ScenePath = "Assets/Scenes/Table.unity";
 
         public static void Run()
         {
-            PlayerSettings.productName = "Pieces of Mind";
+            PlayerSettings.productName = "Endspiel";
             PlayerSettings.companyName = "DungeonJam";
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
             if (!System.IO.File.Exists(ScenePath))

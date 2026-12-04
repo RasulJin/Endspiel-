@@ -14,7 +14,7 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ink_paint
-from board import box, prism, make, cut, join, chip, mat, reset, wedge, slab
+from board import box, prism, make, cut, join, chip, mat, reset, wedge, slab, dome
 
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "Assets", "Art", "Props")
@@ -864,6 +864,625 @@ def rubble_pile():
     return o
 
 
+# ---------------------------------------------------------------- the battle halls (hall1..hall4)
+
+def flat(outline, at, material, thick=0.03, axis="z"):
+    """A flat cut-out: the (u, v) outline laid on the floor (axis z, up) or stood upright facing the player (axis y, -Y)."""
+    o = slab(outline, at, (1, 0, 0), (0, 1, 0) if axis == "z" else (0, 0, 1), (0, 0, 1) if axis == "z" else (0, -1, 0), thick)
+    o.data.materials.clear(); o.data.materials.append(mat(material))
+    return o
+
+
+def move(o, at=(0, 0, 0), rot=(0, 0, 0), k=1.0):
+    from mathutils import Euler
+    o.data.transform(Matrix.Translation(at) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Scale(k, 4))
+    return o
+
+
+def lathe(profile, material, n=12, at=(0, 0, 0), name="lathe", squash=1.0):
+    """A turned solid: rings of n points at each (radius, z) of the profile, closed at both ends."""
+    bm = bmesh.new()
+    rings = [[bm.verts.new((max(r, 0.002) * math.cos(2 * math.pi * i / n), max(r, 0.002) * squash * math.sin(2 * math.pi * i / n), z)) for i in range(n)] for r, z in profile]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
+    bmesh.ops.translate(bm, vec=at, verts=bm.verts)
+    return make(bm, name, material)
+
+
+def tube(points, radii, material, n=6, name="tube"):
+    """A tapered tube along a polyline of points."""
+    bm = bmesh.new()
+    pts = [Vector(p) for p in points]
+    rings = []
+    for k, p in enumerate(pts):
+        d = (pts[min(k + 1, len(pts) - 1)] - pts[max(k - 1, 0)]).normalized()
+        side = d.cross(Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0))).normalized()
+        up = side.cross(d)
+        rings.append([bm.verts.new(p + (side * math.cos(2 * math.pi * i / n) + up * math.sin(2 * math.pi * i / n)) * radii[k]) for i in range(n)])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return make(bm, name, material)
+
+
+def board_tile(name, material, seed):
+    """One square of the chessboard: a 0.97 m slab with a stepped rim, two or three thin cracks and (odd seeds) a chip."""
+    rng = random.Random(seed)
+    t = box((0.97, 0.97, TILE_H), (0, 0, TILE_H / 2), material, bevel=0.03, segs=2, name="tile")
+    cutters = []
+    for _ in range(1 + seed % 2):
+        p = Vector((rng.uniform(-0.35, 0.35), rng.uniform(-0.35, 0.35)))
+        a = rng.uniform(0, math.pi)
+        for _ in range(3):
+            a += rng.uniform(-0.7, 0.7)
+            q = p + Vector((math.cos(a), math.sin(a))) * rng.uniform(0.07, 0.14)
+            q.x, q.y = max(-0.4, min(0.4, q.x)), max(-0.4, min(0.4, q.y))
+            cutters.append(wedge(p, q, TILE_H, 0.02, 0.02))
+            p = q
+    if seed % 3 == 1:
+        cutters.append(chip((rng.choice([-1, 1]) * 0.485, rng.choice([-1, 1]) * 0.485), 0.12, TILE_H))
+    o = cut(t, cutters)
+    o.name = o.data.name = name
+    return o
+
+
+RIM_W, RIM_TOP = 0.24, TILE_H + 0.05
+
+
+def rim_edge():
+    """A metre of the frame round the 8 x 8 board, along x, for the -Y side of an edge cell (the origin is that cell's
+    centre): a stone kerb standing 5 cm over the tiles, a gold line and a gold diamond along its top."""
+    rng = random.Random(3)
+    y = -0.5 - 0.02 - RIM_W / 2
+    return join([stone((0.99, RIM_W, RIM_TOP), (0, y, RIM_TOP / 2), rng, "board_rim", name="kerb", rough=0.004),
+                 box((1.0, 0.04, 0.02), (0, y + 0.07, RIM_TOP + 0.004), "inlay", name="line"),
+                 box((0.1, 0.1, 0.02), (0, y - 0.04, RIM_TOP + 0.004), "inlay", rot=(0, 0, math.pi / 4), name="stud")], "RimEdge")
+
+
+def rim_corner():
+    """The frame's corner post (the origin is the post's foot centre, 4.14 m from the board's middle both ways)."""
+    return join([box((0.42, 0.42, 0.3), (0, 0, 0.15), "board_rim", bevel=0.04, name="post"),
+                 prism(4, 0.17, 0.1, (0, 0, 0.3), "inlay", top=0.03, rot=math.pi / 4, name="cap")], "RimCorner")
+
+
+def paver(seed):
+    """A floor cell outside the board: a dark bed with 4-6 rough flagstones of different sizes and tones."""
+    rng = random.Random(seed * 17 + 5)
+    objs = [box((CELL, CELL, 0.06), (0, 0, 0.03), "paver_dark", name="bed")]
+    x0, x1 = -0.5, 0.5
+    split = rng.uniform(-0.12, 0.12)
+    for a, b in ((x0, split), (split, x1)):
+        y = -0.5
+        while y < 0.45:
+            h = min(rng.uniform(0.3, 0.6), 0.5 - y)
+            if 0.5 - y - h < 0.18: h = 0.5 - y
+            t = TILE_H - rng.uniform(0.0, 0.022)
+            objs.append(stone((b - a - 0.03, h - 0.03, t), ((a + b) / 2, y + h / 2, t / 2), rng, rng.choice(["paver", "paver", "paver_warm", "paver_dark"]), name="flag", rough=0.008))
+            y += h
+    return join(objs, "Paver%d" % seed)
+
+
+def column():
+    """An eight-sided column 2.6 m tall: square base, two rings, a tapering shaft in drums, a spread capital."""
+    objs = [box((0.66, 0.66, 0.2), (0, 0, 0.1), "marble_dark", bevel=0.03, name="base"),
+            prism(8, 0.31, 0.1, (0, 0, 0.2), "marble", top=0.29, rot=math.pi / 8, name="ring")]
+    z, r = 0.3, 0.25
+    for k in range(4):
+        objs.append(prism(8, r, 0.44, (0, 0, z), "marble" if k % 2 else "marble_dark", top=r - 0.012, rot=math.pi / 8, name="drum"))
+        z += 0.45; r -= 0.012
+    objs += [prism(8, 0.22, 0.08, (0, 0, z), "marble", top=0.28, rot=math.pi / 8, name="neck"),
+             prism(8, 0.24, 0.2, (0, 0, z + 0.06), "marble_dark", top=0.36, rot=math.pi / 8, name="bell"),
+             box((0.66, 0.66, 0.16), (0, 0, z + 0.34), "marble", bevel=0.03, name="abacus")]
+    return join(objs, "Column")
+
+
+def column_stump():
+    """A broken column, 0.95 m: base, two drums, a slanted broken top, chips at its foot. Low enough to see over."""
+    rng = random.Random(6)
+    objs = [box((0.7, 0.7, 0.16), (0, 0, 0.08), "marble_dark", bevel=0.03, name="base"),
+            prism(8, 0.31, 0.08, (0, 0, 0.16), "marble", top=0.29, rot=math.pi / 8, name="ring"),
+            prism(8, 0.27, 0.36, (0, 0, 0.24), "marble_dark", top=0.26, rot=math.pi / 8, name="drum")]
+    top = prism(8, 0.26, 0.24, (0, 0, 0.61), "marble", top=0.25, rot=math.pi / 8, name="drum2")
+    for v in top.data.vertices:
+        if v.co.z > 0.7: v.co.z += v.co.x * 0.5 + rng.uniform(-0.07, 0.07)
+    objs.append(top)
+    for _ in range(5):
+        a, sz = rng.uniform(0, 6.28), rng.uniform(0.08, 0.15)
+        objs.append(stone((sz, sz, sz * 0.7), (0.4 * math.cos(a), 0.4 * math.sin(a), sz * 0.3), rng, "marble", rot=(rng.random(), rng.random(), rng.random()), name="chip"))
+    o = join(objs, "ColumnStump"); floor_up(o); return o
+
+
+def column_fallen():
+    """Three drums and a capital of a fallen column lying along x, 2 m."""
+    objs = []
+    for k, x in enumerate((-0.75, -0.25, 0.35)):
+        d = prism(8, 0.25 - k * 0.01, 0.46, (0, 0, -0.23), "marble" if k % 2 else "marble_dark", rot=math.pi / 8, name="drum")
+        objs.append(move(d, (x, 0.06 * (-1) ** k, 0.22), (0.1 * k, math.pi / 2, 0.12 * (k - 1))))
+    objs.append(box((0.16, 0.6, 0.6), (0.85, 0.1, 0.27), "marble", bevel=0.03, rot=(0.3, 0.2, 0.2), name="cap"))
+    o = join(objs, "ColumnFallen"); floor_up(o); return o
+
+
+def arcade():
+    """The round arch over a 2 m bay between two columns' tops (z = 0 is the capitals' top): voussoirs, block spandrels,
+    a coping with small merlons. Runs along x, 0.5 deep."""
+    rng = random.Random(8)
+    objs = []
+    n, r = 9, 0.78
+    for k in range(n):
+        a = math.pi * (k + 0.5) / n
+        objs.append(box((0.26, 0.5, 0.3), (r * math.cos(a), 0, r * math.sin(a) + 0.02), "marble" if k % 2 else "marble_dark", bevel=0.02, rot=(0, -(a - math.pi / 2), 0), name="voussoir"))
+    for sx in (-1, 1):   # spandrels: stepped blocks filling the corners
+        for x, z, w, h in ((0.92, 0.2, 0.2, 0.4), (0.86, 0.6, 0.3, 0.36), (0.72, 0.9, 0.56, 0.24)):
+            objs.append(stone((w, 0.4, h), (sx * x, 0, z), rng, stone_mat(rng), name="spandrel", rough=0.01))
+    objs.append(stone((2.0, 0.44, 0.16), (0, 0, 1.06), rng, "wall_face", name="course", rough=0.008))
+    objs.append(stone((2.0, 0.58, 0.12), (0, 0, 1.2), rng, "coping", name="coping", rough=0.008))
+    for k in range(4):
+        objs.append(stone((0.26, 0.4, 0.2), (-0.75 + k * 0.5, 0, 1.35), rng, stone_mat(rng), name="merlon", rough=0.014))
+    return join(objs, "Arcade")
+
+
+def arcade_broken():
+    """A bay whose arch has fallen in: the springers still stand on both sides, jagged."""
+    rng = random.Random(9)
+    objs = []
+    n, r = 9, 0.78
+    for k in (0, 1, 2, 7, 8):
+        a = math.pi * (k + 0.5) / n
+        objs.append(box((0.26, 0.5, 0.3), (r * math.cos(a), 0, r * math.sin(a) + 0.02), "marble" if k % 2 else "marble_dark", bevel=0.02, rot=(0, -(a - math.pi / 2), 0), name="voussoir"))
+    for x, z, w, h in ((0.92, 0.2, 0.2, 0.4), (0.86, 0.6, 0.3, 0.36), (0.8, 0.9, 0.4, 0.24), (-0.92, 0.2, 0.2, 0.4)):
+        objs.append(stone((w, 0.4, h), (x, 0, z), rng, stone_mat(rng), name="spandrel", rough=0.012))
+    return join(objs, "ArcadeBroken")
+
+
+def balustrade():
+    """A metre of stone railing along x, 0.62 m tall: foot, four balusters, a handrail, a post at the left end."""
+    objs = [box((CELL, 0.22, 0.1), (0, 0, 0.05), "marble_dark", bevel=0.015, name="foot"),
+            box((CELL, 0.24, 0.1), (0, 0, 0.56), "marble", bevel=0.02, name="rail"),
+            box((0.24, 0.26, 0.68), (-0.4, 0, 0.34), "marble_dark", bevel=0.02, name="post")]
+    for k in range(3):
+        objs.append(lathe([(0.05, 0.1), (0.085, 0.2), (0.05, 0.36), (0.07, 0.51)], "marble", n=6, at=(-0.14 + k * 0.24, 0, 0), name="baluster"))
+    return join(objs, "Balustrade")
+
+
+def gate_frame():
+    """The great gate in the far wall: a frame 2 m wide, 3.1 m tall, standing 0.35 m out of the wall's face (y = 0): jambs of big blocks, a round arch of voussoirs with a keystone crown, a threshold step.
+    The opening is 1.24 wide and 2.3 tall at its top."""
+    rng = random.Random(21)
+    objs = []
+    for sx in (-1, 1):
+        z = 0.0
+        for k, h in enumerate((0.36, 0.44, 0.4, 0.44)):
+            wide = 0.42 if k % 2 == 0 else 0.34
+            objs.append(stone((wide, 0.55, h - 0.02), (sx * (0.62 + wide / 2), -0.08, z + h / 2), rng, "marble" if k % 2 else "marble_dark", name="jamb", rough=0.01))
+            z += h
+        objs.append(box((0.5, 0.62, 0.12), (sx * 0.84, -0.08, z + 0.02), "marble", bevel=0.02, name="impost"))
+    n, r, z0 = 9, 0.79, 1.7
+    for k in range(n):
+        a = math.pi * (k + 0.5) / n
+        big = k == 4
+        objs.append(box((0.3, 0.55 + (0.1 if big else 0), 0.36 + (0.12 if big else 0)), ((r + (0.04 if big else 0)) * math.cos(a), -0.08 - (0.04 if big else 0), z0 + (r + (0.04 if big else 0)) * math.sin(a)),
+                        "inlay" if big else ("marble" if k % 2 else "marble_dark"), bevel=0.025, rot=(0, -(a - math.pi / 2), 0), name="voussoir"))
+    for sx in (-1, 1):   # the corners over the arch
+        for x, z, w, h in ((0.95, 2.3, 0.24, 0.4), (0.8, 2.66, 0.5, 0.32)):
+            objs.append(stone((w, 0.4, h), (sx * x, 0, z), rng, stone_mat(rng), name="corner", rough=0.01))
+    objs.append(stone((2.1, 0.5, 0.18), (0, -0.04, 2.93), rng, "wall_face_light", name="cornice", rough=0.008))
+    objs.append(box((1.5, 0.5, 0.06), (0, -0.25, 0.03), "marble", bevel=0.015, name="step"))
+    return join(objs, "GateFrame")
+
+
+def gate_leaf():
+    """One leaf of the great gate, hinged on z through the origin, opening toward +X: planks, iron straps, a ring.
+    0.62 wide, its top following the round arch (1.7 m at the hinge, 2.32 m at the middle)."""
+    objs = []
+    n = 4
+    for k in range(n):
+        x0, x1 = 0.62 * k / n, 0.62 * (k + 1) / n
+        t = lambda x: 1.7 + math.sqrt(max(0.0, 0.62 ** 2 - (0.62 - x) ** 2))
+        objs.append(flat([(x0 + 0.006, 0.02), (x1 - 0.006, 0.02), (x1 - 0.006, t(x1 - 0.01)), (x0 + 0.006, t(x0 + 0.01))], (0, 0.05, 0), "door_wood" if k % 2 else "chest_wood", 0.1, "y"))
+    for z in (0.35, 1.0, 1.65):
+        objs.append(box((0.58, 0.14, 0.09), (0.3, 0, z), "iron", name="strap"))
+        for x in (0.1, 0.3, 0.5):
+            objs.append(box((0.05, 0.17, 0.05), (x, 0, z), "iron_edge", name="stud"))
+    objs.append(box((0.06, 0.2, 0.16), (0.54, -0.0, 1.2), "brass", bevel=0.02, name="ring"))
+    return join(objs, "GateLeaf")
+
+
+def gate_seal():
+    """Chains crossed over a shut gate with a round seal in the middle (faces -Y, stands at the frame's foot)."""
+    objs = []
+    for s in (-1, 1):
+        for k in range(15):
+            t = k / 14 - 0.5
+            objs.append(box((0.15, 0.04, 0.075), (t * 1.7, -0.4 - 0.02 * s, 1.35 + s * t * 2.0), "iron_edge" if k % 2 else "iron", rot=(math.pi / 2 * (k % 2), -s * 0.87, 0), name="link"))
+    d = prism(12, 0.36, 0.1, (0, 0, 0), "crystal_dark", name="disc"); objs.append(move(d, (0, -0.42, 1.35), (math.pi / 2, 0, 0)))
+    d = prism(12, 0.28, 0.12, (0, 0, 0), "iron", name="disc2"); objs.append(move(d, (0, -0.42, 1.35), (math.pi / 2, 0, 0)))
+    objs.append(flat(CROWN, (0, -0.53, 1.23), "crystal", 0.03, "y"))
+    return join(objs, "GateSeal")
+
+
+CROWN = [(-0.16, 0), (0.16, 0), (0.2, 0.24), (0.09, 0.13), (0.0, 0.28), (-0.09, 0.13), (-0.2, 0.24)]
+TOWER_SIGIL = [(-0.16, 0), (0.16, 0), (0.12, 0.2), (0.18, 0.24), (0.18, 0.36), (0.08, 0.36), (0.08, 0.3), (0.04, 0.3), (0.04, 0.36), (-0.04, 0.36), (-0.04, 0.3), (-0.08, 0.3), (-0.08, 0.36), (-0.18, 0.36), (-0.18, 0.24), (-0.12, 0.2)]
+DROP = [(0.0, 0.42), (0.1, 0.22), (0.15, 0.1), (0.1, -0.02), (0.0, -0.06), (-0.1, -0.02), (-0.15, 0.1), (-0.1, 0.22)]
+COIN = [(0.19 * math.cos(math.pi * 2 * k / 12), 0.17 + 0.19 * math.sin(math.pi * 2 * k / 12)) for k in range(12)]
+
+
+def hall_banner(name, cloth, sigil, trim):
+    """A tall wall banner 0.8 x 2.1 m on an iron rod, a lighter border, a chess sigil, a swallow-tail hem. Its back on
+    y = 0.08; its top (the rod) at z = 2.2."""
+    objs = [flat([(-0.4, 2.15), (0.4, 2.15), (0.4, 0.25), (0.2, 0.42), (0, 0.0), (-0.2, 0.42), (-0.4, 0.25)], (0, 0, 0), trim, 0.03, "y"),
+            flat([(-0.34, 2.15), (0.34, 2.15), (0.34, 0.42), (0.19, 0.54), (0, 0.16), (-0.19, 0.54), (-0.34, 0.42)], (0, -0.025, 0), cloth, 0.02, "y")]
+    s = flat(sigil, (0, 0, 0), trim, 0.03, "y"); objs.append(move(s, (0, -0.035, 1.0), k=1.5))
+    objs.append(box((0.98, 0.06, 0.06), (0, 0, 2.18), "iron", name="rod"))
+    for sx in (-1, 1):
+        objs.append(box((0.1, 0.1, 0.1), (sx * 0.5, 0, 2.18), "brass", bevel=0.02, name="knob"))
+    return join(objs, name)
+
+
+def pilaster():
+    """A wall buttress 0.5 wide and 3.2 m tall, standing 0.3 out of a face (its back on y = 0)."""
+    rng = random.Random(14)
+    objs = [stone((0.62, 0.42, 0.34), (0, -0.18, 0.17), rng, "wall_trim", name="foot", rough=0.01)]
+    z = 0.34
+    for k in range(6):
+        objs.append(stone((0.46 if k % 2 else 0.5, 0.3, 0.42), (0, -0.14, z + 0.21), rng, "marble_dark" if k % 2 else "wall_face", name="block", rough=0.012))
+        z += 0.43
+    objs.append(stone((0.6, 0.42, 0.2), (0, -0.18, z + 0.1), rng, "coping", name="cap", rough=0.01))
+    return join(objs, "Pilaster")
+
+
+def pedestal(objs, w=0.86, h=0.5):
+    objs += [box((w, w, 0.12), (0, 0, 0.06), "statue_dark", bevel=0.02, name="foot"),
+             box((w * 0.82, w * 0.82, h - 0.2), (0, 0, h / 2), "statue_dark", bevel=0.02, name="die"),
+             box((w * 0.95, w * 0.95, 0.1), (0, 0, h - 0.05), "statue", bevel=0.02, name="top")]
+    return h
+
+
+BASE = [(0.36, 0.0), (0.38, 0.08), (0.34, 0.14), (0.36, 0.2), (0.25, 0.3)]
+
+
+def statue(kind):
+    """A great stone chess piece on a pedestal, 1.6-2.6 m in all."""
+    objs = []
+    h = pedestal(objs)
+    m, d = "statue", "statue_dark"
+    if kind == "Pawn":
+        objs += [lathe(BASE + [(0.17, 0.5), (0.13, 0.7), (0.22, 0.75), (0.14, 0.8)], m), lathe([(0.1, 0.78), (0.19, 0.86), (0.21, 0.97), (0.17, 1.08), (0.06, 1.16)], m)]
+    if kind == "Rook":
+        objs.append(lathe(BASE + [(0.24, 0.5), (0.2, 0.85), (0.22, 0.95), (0.31, 1.02), (0.31, 1.2)], m))
+        for k in range(6):
+            a = math.pi / 3 * k
+            objs.append(box((0.16, 0.12, 0.16), (0.24 * math.cos(a), 0.24 * math.sin(a), 1.27), d, bevel=0.015, rot=(0, 0, a + math.pi / 2), name="crenel"))
+    if kind == "Bishop":
+        objs += [lathe(BASE + [(0.18, 0.5), (0.13, 0.9), (0.23, 0.96), (0.14, 1.02)], m), lathe([(0.12, 1.0), (0.2, 1.12), (0.19, 1.25), (0.1, 1.42), (0.04, 1.48), (0.07, 1.53), (0.03, 1.6)], m),
+                 box((0.06, 0.4, 0.3), (0.08, -0.1, 1.33), "shadow_face", rot=(0, 0.6, 0), name="slit")]
+    if kind == "King":
+        objs += [lathe(BASE + [(0.2, 0.5), (0.15, 0.95), (0.25, 1.02), (0.17, 1.08), (0.18, 1.12), (0.25, 1.38), (0.12, 1.44), (0.06, 1.48)], m),
+                 box((0.08, 0.08, 0.3), (0, 0, 1.62), "inlay", name="cross"), box((0.24, 0.08, 0.08), (0, 0, 1.64), "inlay", name="arm")]
+    if kind == "Queen":
+        objs.append(lathe(BASE + [(0.2, 0.5), (0.14, 0.95), (0.25, 1.02), (0.16, 1.08), (0.17, 1.12), (0.27, 1.4), (0.18, 1.36)], m))
+        for k in range(8):
+            a = math.pi / 4 * k
+            objs.append(move(prism(4, 0.07, 0.2, (0, 0, 0), "inlay", top=0.0, name="spike"), (0.24 * math.cos(a), 0.24 * math.sin(a), 1.38), (-0.25 * math.sin(a) * -1, 0.25 * math.cos(a), 0)))
+        objs.append(lathe([(0.05, 1.36), (0.11, 1.42), (0.11, 1.5), (0.04, 1.57)], "inlay", n=8))
+    if kind == "Knight":
+        objs.append(lathe(BASE + [(0.22, 0.36)], m))
+        head = [(-0.22, 0.34), (0.2, 0.34), (0.24, 0.6), (0.2, 0.95), (0.1, 1.2), (0.02, 1.36), (-0.02, 1.24), (-0.14, 1.18), (-0.3, 0.98), (-0.36, 0.86), (-0.3, 0.78), (-0.18, 0.86), (-0.08, 0.82), (-0.16, 0.6)]
+        objs.append(slab(head, (0, 0.11, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), 0.22)); objs[-1].data.materials.clear(); objs[-1].data.materials.append(mat(m))
+        mane = [(0.1, 0.4), (0.3, 0.5), (0.3, 0.95), (0.18, 1.25), (0.06, 1.38), (0.1, 1.1), (0.14, 0.8)]
+        objs.append(slab(mane, (0, 0.14, 0), (1, 0, 0), (0, 0, 1), (0, -1, 0), 0.28)); objs[-1].data.materials.clear(); objs[-1].data.materials.append(mat(d))
+        for sy in (-1, 1):
+            objs.append(box((0.06, 0.04, 0.06), (-0.14, sy * 0.12, 1.02), "inlay", name="eye"))
+    for o in objs[3:]:
+        move(o, (0, 0, h), k=1.25)
+    o = join(objs, "Statue" + kind)
+    floor_up(o)
+    return o
+
+
+def chain_span(sag=0.5, n=17):
+    """A chain sagging over 2 m along x between two points at z = 0."""
+    objs = []
+    for k in range(n):
+        t = k / (n - 1) * 2 - 1
+        slope = 2 * sag * t
+        objs.append(box((0.15, 0.03, 0.08), (t, 0, -sag * (1 - t * t)), "iron" if k % 2 else "iron_edge", rot=(math.pi / 2 * (k % 2), -math.atan(slope), 0), name="link"))
+    return join(objs, "ChainSpan")
+
+
+def weapon_rack():
+    """A wooden rack 1.4 m wide with three spears, two swords and a round shield (its back on y = 0.2)."""
+    objs = [box((1.4, 0.1, 0.1), (0, 0.1, z), "wood_table", bevel=0.015, name="rail") for z in (0.25, 1.05)]
+    for sx in (-1, 1):
+        objs += [box((0.1, 0.14, 1.3), (sx * 0.65, 0.1, 0.65), "wood_dark", bevel=0.015, name="post"), box((0.12, 0.5, 0.1), (sx * 0.65, 0.1, 0.05), "wood_dark", bevel=0.015, name="foot")]
+    for k, x in enumerate((-0.5, -0.3, -0.1)):
+        objs += [box((0.045, 0.045, 1.9), (x, 0.0, 0.98), "wood_light", rot=(0.06, 0, 0), name="shaft"),
+                 move(prism(4, 0.08, 0.3, (0, 0, 0), "steel", top=0.0, name="tip"), (x, -0.06, 1.9), (0.06, 0, 0))]
+    for x in (0.15, 0.36):
+        objs += [box((0.08, 0.03, 0.85), (x, 0.0, 0.55), "steel", name="blade"), box((0.26, 0.06, 0.06), (x, 0, 1.0), "brass", name="guard"), box((0.05, 0.05, 0.2), (x, 0, 1.12), "leather", name="grip")]
+    s = prism(12, 0.3, 0.06, (0, 0, 0), "cape_red", name="shield"); objs.append(move(s, (0.48, -0.1, 0.36), (math.pi / 2 - 0.2, 0, 0)))
+    s = prism(8, 0.1, 0.1, (0, 0, 0), "brass", top=0.05, name="boss"); objs.append(move(s, (0.48, -0.12, 0.36), (math.pi / 2 - 0.2, 0, 0)))
+    o = join(objs, "WeaponRack"); floor_up(o); return o
+
+
+def shield():
+    """A round shield with crossed swords to hang on a wall (faces -Y, centred, 0.9 m)."""
+    objs = []
+    for s in (-1, 1):
+        objs += [box((0.09, 0.03, 1.3), (0, -0.04 - 0.02 * s, 0), "steel", rot=(0, s * 0.8, 0), name="blade"),
+                 box((0.3, 0.06, 0.07), (-s * 0.33, -0.05, -0.33), "brass", rot=(0, s * 0.8, 0), name="guard")]
+    for r, t, m in ((0.4, 0.08, "iron"), (0.36, 0.1, "cape_red"), (0.14, 0.15, "brass")):
+        objs.append(move(prism(14, r, t, (0, 0, 0), m, top=r * 0.92, name="disc"), (0, -0.03, 0), (math.pi / 2, 0, 0)))
+    return join(objs, "Shield")
+
+
+def chest():
+    """An open chest of gold: 0.8 wide, its lid thrown back."""
+    rng = random.Random(33)
+    objs = [box((0.8, 0.5, 0.36), (0, 0, 0.18), "chest_wood", bevel=0.02, name="body")]
+    for x in (-0.36, 0.0, 0.36):
+        objs.append(box((0.08, 0.54, 0.38), (x, 0, 0.19), "iron", name="band"))
+    objs.append(box((0.72, 0.42, 0.08), (0, 0, 0.36), "gold", bevel=0.03, name="gold"))
+    for _ in range(14):
+        objs.append(prism(8, 0.06, 0.015, (rng.uniform(-0.3, 0.3), rng.uniform(-0.16, 0.16), 0.4 + rng.uniform(0, 0.05)), "gold", name="coin"))
+    lid = prism(8, 0.27, 0.8, (0, 0, -0.4), "chest_wood", rot=math.pi / 8, name="lid")
+    for v in lid.data.vertices: v.co.x = max(v.co.x, -0.06)
+    objs.append(move(lid, (0, 0.34, 0.5), (0.25, math.pi / 2, 0)))
+    objs.append(box((0.14, 0.06, 0.14), (0, -0.27, 0.3), "brass", bevel=0.01, name="lock"))
+    o = join(objs, "Chest"); floor_up(o); return o
+
+
+def coin_heap():
+    """A heap of gold 1 m across, 0.35 tall, with coins, a goblet and gems."""
+    rng = random.Random(41)
+    objs = [lathe([(0.5, 0), (0.42, 0.1), (0.25, 0.24), (0.06, 0.32)], "gold", n=11)]
+    for v in objs[0].data.vertices: v.co += Vector((rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05), 0))
+    for _ in range(36):
+        a, r = rng.uniform(0, 6.28), rng.uniform(0.05, 0.62)
+        c = prism(7, 0.06, 0.018, (0, 0, 0), rng.choice(["gold", "gold", "inlay"]), name="coin")
+        objs.append(move(c, (r * math.cos(a), r * math.sin(a), max(0.0, 0.34 - r * 0.72)), (rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), 0)))
+    objs.append(lathe([(0.09, 0), (0.03, 0.03), (0.03, 0.12), (0.1, 0.2), (0.11, 0.28)], "brass", n=8, at=(0.18, -0.12, 0.2)))
+    for x, y, m in ((-0.2, -0.2, "cape_red"), (0.05, 0.2, "crystal")):
+        objs.append(rock(3, (0.07, 0.07, 0.07), "gem", m)); move(objs[-1], (x, y, 0.24))
+    o = join(objs, "CoinHeap"); floor_up(o); return o
+
+
+def crate_stack():
+    """Crates of three sizes piled up, 1.3 m, with a sack on top."""
+    objs = []
+    for (x, y, z, s, r) in ((-0.22, 0.1, 0, 0.6, 0.1), (0.36, -0.02, 0, 0.5, -0.25), (-0.1, 0.08, 0.6, 0.48, 0.5)):
+        o = crate(); move(o, (x, y, z), (0, 0, r), s / 0.52); objs.append(o)
+    objs.append(move(lathe([(0.18, 0), (0.22, 0.1), (0.16, 0.26), (0.05, 0.32), (0.09, 0.38)], "cloth_white", n=8), (0.38, -0.02, 0.5)))
+    o = join(objs, "CrateStack"); floor_up(o); return o
+
+
+def auction_stand():
+    """The auctioneer's stand: a panelled desk 1.2 m wide with a gold crest, a gavel on its block, a ledger."""
+    objs = [box((1.2, 0.6, 1.0), (0, 0, 0.5), "chest_wood", bevel=0.03, name="desk"), box((1.36, 0.76, 0.1), (0, 0, 1.05), "wood_dark", bevel=0.02, name="top"),
+            box((1.3, 0.7, 0.12), (0, 0, 0.06), "wood_dark", bevel=0.02, name="foot")]
+    for x in (-0.38, 0.38):
+        objs.append(box((0.34, 0.06, 0.6), (x, -0.3, 0.52), "wood_table", bevel=0.02, name="panel"))
+    objs += [move(flat(COIN, (0, 0, 0), "gold", 0.05, "y"), (0, -0.31, 0.36), k=1.1),
+             prism(10, 0.14, 0.05, (0.3, -0.1, 1.1), "wood_table", name="block"), box((0.1, 0.18, 0.1), (0.3, -0.1, 1.22), "wood_light", bevel=0.02, name="gavel"),
+             box((0.34, 0.04, 0.04), (0.48, -0.1, 1.22), "wood_light", name="handle"),
+             box((0.4, 0.3, 0.06), (-0.25, 0.0, 1.13), "cream", rot=(0, 0, 0.2), name="ledger")]
+    o = join(objs, "AuctionStand"); floor_up(o); return o
+
+
+def blob(seed, r, thick, material, at=(0, 0, 0), n=16, wob=0.28):
+    rng = random.Random(seed)
+    ph = [rng.uniform(0, 6.28) for _ in range(3)]
+    pts = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        q = r * (1 + wob * (math.sin(2 * a + ph[0]) * 0.5 + math.sin(3 * a + ph[1]) * 0.35 + math.sin(5 * a + ph[2]) * 0.2))
+        pts.append((q * math.cos(a), q * math.sin(a)))
+    return flat(pts, at, material, thick, "z")
+
+
+def slime_pool(seed):
+    """A pool of glowing slime on the floor, 1-1.4 m, darker rim, bubbles."""
+    rng = random.Random(seed)
+    objs = [blob(seed, 0.62, 0.015, "hall_slime_dark", (0, 0, 0)), blob(seed, 0.5, 0.025, "hall_slime", (0, 0, 0))]
+    for _ in range(5):
+        a, r, s = rng.uniform(0, 6.28), rng.uniform(0.05, 0.4), rng.uniform(0.04, 0.09)
+        objs.append(move(dome(s, (0, 0, 0), (0, 0, 1), "hall_slime"), (r * math.cos(a), r * math.sin(a), 0.02)))
+    return join(objs, "SlimePool%d" % seed)
+
+
+def pod(seed, h):
+    """An incubator's egg: a ribbed pod held by root claws, split at the top, slime in the crack."""
+    rng = random.Random(seed)
+    objs = [lathe([(0.2, 0.0), (0.34, 0.2), (0.38, 0.45), (0.3, 0.75), (0.14, 0.95)], "pod", n=10, name="egg"),
+            lathe([(0.15, 0.88), (0.17, 0.95), (0.04, 1.0)], "hall_slime", n=8, name="ooze")]
+    for k in range(5):
+        a = 2 * math.pi * k / 5 + rng.uniform(-0.2, 0.2)
+        c, s = math.cos(a), math.sin(a)
+        objs.append(tube([(0.62 * c, 0.62 * s, 0.0), (0.45 * c, 0.45 * s, 0.14), (0.41 * c, 0.41 * s, 0.45), (0.3 * c, 0.3 * s, 0.8)], [0.07, 0.06, 0.045, 0.015], "root", 5))
+    for k in range(6):
+        a = 2 * math.pi * (k + 0.5) / 6
+        objs.append(move(dome(0.07, (0, 0, 0), (math.cos(a), math.sin(a), 0.2), "hall_slime"), (0.355 * math.cos(a), 0.355 * math.sin(a), rng.uniform(0.3, 0.6))))
+    o = join(objs, "Pod%d" % seed); floor_up(o)
+    for v in o.data.vertices: v.co *= h
+    return o
+
+
+def root(seed, length):
+    """A thick root crawling along x over the floor, arching up twice, with side shoots."""
+    rng = random.Random(seed)
+    pts, rad, n = [], [], 9
+    for k in range(n):
+        t = k / (n - 1)
+        pts.append((length * (t - 0.5), 0.22 * math.sin(t * 7 + seed), max(0.04, 0.2 * math.sin(t * 9 + seed * 2) + 0.06)))
+        rad.append(0.16 * (1 - t) + 0.03)
+    objs = [tube(pts, rad, "root", 7)]
+    for k in (2, 4, 6):
+        p = Vector(pts[k]); s = rng.choice([-1, 1])
+        objs.append(tube([p, p + Vector((0.2, s * 0.25, 0.08)), p + Vector((0.3, s * 0.5, -p.z + 0.02))], [0.07, 0.05, 0.015], "root_dark", 5))
+    return join(objs, "Root%d" % seed)
+
+
+def vine():
+    """Roots and vines hanging down a wall's face, 2.4 m, leaves and slime drops (its back on y = 0, its top at z = 0)."""
+    rng = random.Random(19)
+    objs = []
+    for x in (-0.4, -0.15, 0.1, 0.36):
+        L = rng.uniform(1.2, 2.4)
+        pts = [(x + 0.09 * math.sin(k * 1.4 + x * 9), -0.07, -L * k / 6) for k in range(7)]
+        objs.append(tube(pts, [0.07, 0.065, 0.055, 0.05, 0.04, 0.03, 0.015], "root" if rng.random() < 0.6 else "grass_dark", 5))
+        for k in range(1, 6):
+            if rng.random() < 0.75:
+                objs.append(move(rock(k, (0.11, 0.05, 0.08), "leaf", rng.choice(["moss", "grass_dark", "grass"])), (pts[k][0] + rng.uniform(-0.1, 0.1), -0.13, pts[k][2])))
+        objs.append(move(lathe([(0.015, 0.14), (0.05, 0.05), (0.04, 0.0)], "hall_slime", n=6), (pts[-1][0], -0.07, -L - 0.08)))
+    return join(objs, "Vine")
+
+
+def mushrooms():
+    """A clump of glowing mushrooms, the tallest 0.5 m."""
+    objs = []
+    for x, y, h, r in ((0, 0, 0.46, 0.17), (0.2, 0.08, 0.28, 0.12), (-0.18, 0.06, 0.32, 0.13), (0.04, -0.2, 0.2, 0.09), (-0.16, -0.16, 0.14, 0.07)):
+        objs += [prism(6, 0.05, h, (x, y, 0), "cream", top=0.035, name="stem"), lathe([(r, h - 0.02), (r * 0.9, h + 0.05), (r * 0.4, h + r * 0.75), (0.01, h + r * 0.85)], "shroom", n=8, at=(x, y, 0))]
+    return join(objs, "Mushrooms")
+
+
+def throne():
+    """The Queen's throne, 3.6 m: a tall pointed back with spikes, high arms, violet gems and a seat cushion."""
+    objs = [box((1.7, 1.3, 0.24), (0, 0, 0.12), "throne", bevel=0.03, name="step"), box((1.3, 1.0, 0.5), (0, 0.05, 0.45), "throne", bevel=0.03, name="seat"),
+            box((0.9, 0.8, 0.1), (0, -0.03, 0.74), "banner_violet", bevel=0.03, name="cushion")]
+    back = [(-0.62, 0.6), (0.62, 0.6), (0.66, 2.3), (0.4, 2.5), (0.3, 3.0), (0.0, 3.6), (-0.3, 3.0), (-0.4, 2.5), (-0.66, 2.3)]
+    objs.append(flat(back, (0, 0.6, 0), "throne", 0.22, "y"))
+    objs.append(flat([(x * 0.7, 0.85 + (z - 0.6) * 0.78) for x, z in back], (0, 0.4, 0), "throne_edge", 0.05, "y"))
+    objs.append(flat([(x * 0.55, 0.95 + (z - 0.6) * 0.66) for x, z in back], (0, 0.36, 0), "banner_violet", 0.04, "y"))
+    for sx in (-1, 1):
+        objs += [box((0.22, 0.95, 0.2), (sx * 0.62, 0.0, 1.12), "throne_edge", bevel=0.03, name="arm"), box((0.18, 0.18, 0.9), (sx * 0.62, -0.38, 0.65), "throne", bevel=0.02, name="armpost"),
+                 move(prism(4, 0.13, 0.34, (0, 0, 0), "crystal", top=0.0, name="gem"), (sx * 0.62, -0.4, 1.22)),
+                 move(prism(4, 0.14, 0.8, (0, 0, 0), "throne_edge", top=0.0, name="spike"), (sx * 0.6, 0.5, 2.25), (0, sx * 0.2, 0)),
+                 move(prism(4, 0.1, 0.55, (0, 0, 0), "throne_edge", top=0.0, name="spike2"), (sx * 0.36, 0.5, 2.75), (0, sx * 0.15, 0))]
+    objs.append(move(flat(CROWN, (0, 0, 0), "inlay", 0.05, "y"), (0, 0.3, 2.1), k=1.4))
+    o = join(objs, "Throne"); floor_up(o); return o
+
+
+def crystal(seed, h):
+    """A cluster of violet crystals, the tallest h."""
+    rng = random.Random(seed)
+    objs = []
+    for k in range(6):
+        a = rng.uniform(0, 6.28); r = 0.0 if k == 0 else rng.uniform(0.16, 0.34)
+        L = h if k == 0 else h * rng.uniform(0.3, 0.65)
+        w = 0.07 + L * 0.1
+        c = lathe([(w * 0.8, 0), (w, L * 0.62), (0.0, L)], "crystal" if k % 2 == 0 else "crystal_dark", n=5)
+        objs.append(move(c, (r * math.cos(a), r * math.sin(a), -0.05), (-0.5 * r / 0.3 * math.sin(a), 0.5 * r / 0.3 * math.cos(a), 0)))
+    return join(objs, "Crystal%d" % seed)
+
+
+def obelisk():
+    """A dark rune pillar 2.8 m tall with violet runes on its four faces."""
+    objs = [box((0.9, 0.9, 0.2), (0, 0, 0.1), "throne", bevel=0.03, name="foot"), box((0.7, 0.7, 0.2), (0, 0, 0.3), "throne_edge", bevel=0.03, name="foot2"),
+            prism(4, 0.42, 2.0, (0, 0, 0.4), "throne", top=0.3, rot=math.pi / 4, name="shaft"), prism(4, 0.3, 0.4, (0, 0, 2.4), "throne_edge", top=0.0, rot=math.pi / 4, name="tip")]
+    for side in range(4):
+        for z, g in ((0.8, 0.12), (1.2, 0.09), (1.6, 0.1), (2.0, 0.08)):
+            w = 0.3 - (z - 0.4) * 0.042
+            r = box((g, 0.03, 0.14), (0, -w, z), "crystal", rot=(0, 0.6 * (-1) ** int(z * 5), 0), name="rune")
+            r.data.transform(Matrix.Rotation(math.pi / 2 * side, 4, "Z")); objs.append(r)
+    return join(objs, "Obelisk")
+
+
+def rune_ring():
+    """A ring of runes standing upright, 3 m across, facing -Y (the light behind the throne)."""
+    objs = []
+    n = 32
+    for r, w, m in ((1.5, 0.07, "crystal"), (1.14, 0.05, "crystal")):
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            objs.append(box((2 * math.pi * r / n + 0.01, 0.04, w), (r * math.cos(a), 0, r * math.sin(a)), m, rot=(0, -(a + math.pi / 2), 0), name="arc"))
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        for j in (-1, 1):
+            objs.append(box((0.05, 0.04, 0.22), (1.32 * math.cos(a), 0, 1.32 * math.sin(a)), "crystal", rot=(0, -a + 0.6 * j * (1 if k % 3 else 0.2), 0), name="rune"))
+    for k in range(8):
+        a, b = 2 * math.pi * k / 8, 2 * math.pi * (k + 3) / 8
+        p, q = Vector((1.14 * math.cos(a), 0, 1.14 * math.sin(a))), Vector((1.14 * math.cos(b), 0, 1.14 * math.sin(b)))
+        objs.append(box(((q - p).length, 0.03, 0.03), (p + q) / 2, "crystal", rot=(0, -math.atan2(q.z - p.z, q.x - p.x), 0), name="star"))
+    return join(objs, "RuneRing")
+
+
+def tower_big():
+    """A great eight-sided tower 1.9 m across and 7 m tall: rough courses, two ledges, a jutting crown, arrow slits glowing."""
+    rng = random.Random(88)
+    objs = [prism(8, 0.9, 6.4, (0, 0, 0), "wall_trim", rot=math.pi / 8, name="core")]
+    for side in range(8):
+        m = Matrix.Rotation(math.pi / 4 * side, 4, "Z")
+        z, c = 0.0, 0
+        while z < 6.2:
+            h = min(rng.uniform(0.9, 1.15), 6.4 - z)
+            cuts = (-0.36, rng.uniform(-0.1, 0.1), 0.36) if c % 2 else (-0.36, 0.36)
+            for a, b in zip(cuts, cuts[1:]):
+                s = stone((b - a - 0.02, 0.1, h - 0.03), ((a + b) / 2, -0.85, z + h / 2), rng, stone_mat(rng, z, 6.4), name="block", rough=0.014)
+                s.data.transform(m); objs.append(s)
+            z += h; c += 1
+        if side % 2 == 0:
+            for zz in (2.6, 5.0):
+                s = box((0.13, 0.12, 0.55), (0, -0.86, zz), "door_glow", name="slit"); s.data.transform(m); objs.append(s)
+        s = stone((0.5, 0.28, 0.5), (0, -1.02, 6.95), rng, stone_mat(rng), name="merlon"); s.data.transform(m); objs.append(s)
+    for z, r in ((1.7, 0.98), (4.2, 0.98)):
+        objs.append(prism(8, r, 0.16, (0, 0, z), "coping", rot=math.pi / 8, name="ledge"))
+    objs += [prism(8, 0.9, 0.4, (0, 0, 6.1), "wall_face_dark", top=1.18, rot=math.pi / 8, name="corbel"), prism(8, 1.2, 0.22, (0, 0, 6.5), "coping", rot=math.pi / 8, name="crown")]
+    return join(objs, "TowerBig")
+
+
+def cliff(seed, w, d, h):
+    """A hanging mass of rock under the hall's floor, its top at z = 0: big faceted chunks tapering down."""
+    rng = random.Random(seed)
+    objs = []
+    for k in range(6):
+        t = k / 5
+        o = rock(seed * 10 + k, (w * (0.55 - 0.3 * t) * rng.uniform(0.8, 1.1), d * (0.5 - 0.28 * t) * rng.uniform(0.8, 1.1), h * 0.24), "chunk", "dungeon_stone" if k < 2 else "dungeon_dark")
+        objs.append(move(o, (rng.uniform(-0.18, 0.18) * w, rng.uniform(-0.15, 0.15) * d, -h * (0.14 + 0.72 * t))))
+    o = join(objs, "Cliff%d" % seed)
+    for v in o.data.vertices:   # flat on top: nothing of it may come through the floor
+        v.co.z = min(v.co.z, 0.0)
+    return o
+
+
+def float_isle():
+    """A broken piece of the dungeon floating off: a slab of floor on a rock, a stump of wall, a few tiles."""
+    rng = random.Random(71)
+    objs = [move(rock(5, (1.3, 0.9, 0.55), "rock", "dungeon_dark"), (0, 0, -0.45)), move(rock(6, (0.6, 0.45, 0.8), "rock2", "dungeon_dark"), (0.1, 0, -1.0)),
+            box((1.8, 1.2, 0.14), (0, 0, -0.02), "paver", bevel=0.03, name="slab")]
+    for k in range(4):
+        objs.append(stone((0.42, 0.36, 0.34), (-0.6 + 0.3 * (k % 2), 0.3, 0.2 + 0.32 * (k // 2)), rng, stone_mat(rng), name="block"))
+    objs.append(prism(8, 0.2, 0.9, (0.5, 0.1, 0.0), "marble", top=0.18, name="column"))
+    return join(objs, "FloatIsle")
+
+
+def carpet(name, main, trim):
+    """A metre of carpet along y: 1.5 wide, trimmed, worn."""
+    objs = [box((1.5, 1.0, 0.02), (0, 0, 0.01), trim, name="edge"), box((1.26, 1.0, 0.026), (0, 0, 0.013), main, name="cloth")]
+    objs.append(box((0.3, 0.3, 0.03), (0, 0, 0.015), trim, rot=(0, 0, math.pi / 4), name="diamond"))
+    return join(objs, name)
+
+
+def stone_block():
+    """An obstacle for the board: a squat cracked block with a carved rook crest, 0.75 m."""
+    rng = random.Random(51)
+    objs = [stone((0.84, 0.84, 0.16), (0, 0, 0.08), rng, "statue_dark", name="foot", rough=0.008), stone((0.66, 0.66, 0.46), (0, 0, 0.39), rng, "statue", name="die", rough=0.02),
+            stone((0.8, 0.8, 0.14), (0, 0, 0.67), rng, "statue_dark", name="cap", rough=0.012)]
+    s = flat(TOWER_SIGIL, (0, 0, 0), "inlay", 0.05, "y"); objs.append(move(s, (0, -0.3, 0.26), k=0.8))
+    o = join(objs, "StoneBlock"); floor_up(o); return o
+
+
+def lantern():
+    """A wall lantern on an iron arm, its pane aglow (its back on y = 0)."""
+    objs = [box((0.1, 0.06, 0.3), (0, -0.03, 0.3), "iron", name="plate"), box((0.05, 0.36, 0.05), (0, -0.2, 0.42), "iron", name="arm"),
+            prism(6, 0.11, 0.26, (0, -0.36, 0.06), "door_glow", top=0.13, name="pane"), prism(6, 0.16, 0.12, (0, -0.36, 0.32), "iron", top=0.03, name="hat"), prism(6, 0.14, 0.04, (0, -0.36, 0.02), "iron", name="dish")]
+    return join(objs, "Lantern")
+
+
 PARTS = {
     "Tile0": lambda: tile(0), "Tile1": lambda: tile(1), "Tile2": lambda: tile(2), "Tile3": lambda: tile(3),
     "Wall": lambda: wall("Wall", 0.15), "WallBroken": lambda: wall("WallBroken", 0.6),
@@ -890,6 +1509,22 @@ PARTS = {
     "Torch": torch, "Bones": bones, "Puddle": puddle_tile, "Chains": chains,
     "Crate": crate, "Barrel": barrel, "Bush1": lambda: bush(1), "Bush2": lambda: bush(2), "Rubble": rubble,
     "FloatRock1": lambda: rock(21, (0.35, 0.3, 0.28), "FloatRock1"), "FloatRock2": lambda: rock(22, (0.6, 0.45, 0.4), "FloatRock2"),
+    "BoardWhite0": lambda: board_tile("BoardWhite0", "board_white", 1), "BoardWhite1": lambda: board_tile("BoardWhite1", "board_white", 2), "BoardWhite2": lambda: board_tile("BoardWhite2", "board_white", 3),
+    "BoardBlack0": lambda: board_tile("BoardBlack0", "board_black", 4), "BoardBlack1": lambda: board_tile("BoardBlack1", "board_black", 5), "BoardBlack2": lambda: board_tile("BoardBlack2", "board_black", 6),
+    "RimEdge": rim_edge, "RimCorner": rim_corner, "Paver0": lambda: paver(0), "Paver1": lambda: paver(1), "Paver2": lambda: paver(2), "Paver3": lambda: paver(3),
+    "Column": column, "ColumnStump": column_stump, "ColumnFallen": column_fallen, "Arcade": arcade, "ArcadeBroken": arcade_broken, "Balustrade": balustrade,
+    "GateFrame": gate_frame, "GateLeaf": gate_leaf, "GateSeal": gate_seal, "Pilaster": pilaster,
+    "BannerRed": lambda: hall_banner("BannerRed", "banner_red", TOWER_SIGIL, "inlay"), "BannerGreen": lambda: hall_banner("BannerGreen", "banner_green", DROP, "hall_slime"),
+    "BannerGold": lambda: hall_banner("BannerGold", "cape_red", COIN, "gold"), "BannerViolet": lambda: hall_banner("BannerViolet", "banner_violet", CROWN, "crystal"),
+    "StatuePawn": lambda: statue("Pawn"), "StatueRook": lambda: statue("Rook"), "StatueBishop": lambda: statue("Bishop"), "StatueKnight": lambda: statue("Knight"),
+    "StatueKing": lambda: statue("King"), "StatueQueen": lambda: statue("Queen"), "ChainSpan": chain_span, "WeaponRack": weapon_rack, "Shield": shield,
+    "Chest": chest, "CoinHeap": coin_heap, "CrateStack": crate_stack, "AuctionStand": auction_stand,
+    "SlimePool1": lambda: slime_pool(1), "SlimePool2": lambda: slime_pool(2), "Pod1": lambda: pod(1, 0.9), "Pod2": lambda: pod(2, 1.9),
+    "Root1": lambda: root(1, 2.4), "Root2": lambda: root(2, 3.2), "Vine": vine, "Mushrooms": mushrooms,
+    "Throne": throne, "Crystal1": lambda: crystal(1, 0.9), "Crystal2": lambda: crystal(2, 1.9), "Obelisk": obelisk, "RuneRing": rune_ring,
+    "TowerBig": tower_big, "Cliff1": lambda: cliff(1, 3.4, 2.6, 3.0), "Cliff2": lambda: cliff(2, 2.4, 2.2, 4.2), "FloatIsle": float_isle,
+    "CarpetRed": lambda: carpet("CarpetRed", "banner_red", "inlay"), "CarpetViolet": lambda: carpet("CarpetViolet", "banner_violet", "crystal_dark"),
+    "StoneBlock": stone_block, "Lantern": lantern,
 }
 
 

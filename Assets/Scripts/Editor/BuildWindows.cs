@@ -4,24 +4,29 @@ using UnityEditor.Build.Reporting;
 namespace Jam.Editor
 {
     // The jam build: Windows x64, Mono (IL2CPP for Windows can't be built on a Mac), the Table scene.
-    //   unity run <project> -- -executeMethod Jam.Editor.BuildWindows.Run   ->  Builds/Windows/PiecesOfMind.exe
+    //   unity run <project> -- -executeMethod Jam.Editor.BuildWindows.Run   ->  Builds/Endspiel/Endspiel.exe
     public static class BuildWindows
     {
-        public const string Exe = "Builds/Windows/PiecesOfMind.exe";
+        public const string Exe = "Builds/Endspiel/Endspiel.exe";
 
-        public static void Run()
+        public const string Mac = "Builds/EndspielMac/Endspiel.app";   // to play on the team's own Mac
+
+        public static void RunMac() => Build(Mac, BuildTarget.StandaloneOSX);
+        public static void Run() => Build(Exe, BuildTarget.StandaloneWindows64);
+
+        static void Build(string path, BuildTarget target)
         {
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { ProjectSetup.ScenePath },
-                locationPathName = Exe,
-                target = BuildTarget.StandaloneWindows64,
+                locationPathName = path,
+                target = target,
                 options = BuildOptions.None,
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new System.Exception($"BuildWindows: {report.summary.result}, {report.summary.totalErrors} errors");
-            UnityEngine.Debug.Log($"BuildWindows: {Exe}, {report.summary.totalSize / (1024 * 1024)} MB");
+            UnityEngine.Debug.Log($"BuildWindows: {path}, {report.summary.totalSize / (1024 * 1024)} MB");
         }
     }
 }

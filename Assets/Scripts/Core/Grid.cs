@@ -11,6 +11,8 @@ namespace Jam.Core
         public override bool Equals(object o) => o is Cell c && Equals(c);
         public override int GetHashCode() => X * 397 ^ Y;
         public int Distance(Cell o) => Math.Abs(X - o.X) + Math.Abs(Y - o.Y);
+        public int Near(Cell o) => Math.Max(Math.Abs(X - o.X), Math.Abs(Y - o.Y));   // in king's moves
+        public Cell Plus(int dx, int dy) => new Cell(X + dx, Y + dy);
         public override string ToString() => $"({X},{Y})";
     }
 
@@ -38,6 +40,13 @@ namespace Jam.Core
         {
             int d = Level(b) - Level(a);
             return d == 0 || (d == 1 && IsStair(a)) || (d == -1 && IsStair(b));
+        }
+
+        // Can a figure step from a to the touching cell b: straight as above, diagonally only on one level.
+        public bool CanStep(Cell a, Cell b)
+        {
+            if (!InBounds(b) || IsBlocked(b) || a.Near(b) != 1) return false;
+            return a.Distance(b) == 1 ? Step(a, b) : Level(a) == Level(b);
         }
 
         public IEnumerable<Cell> Neighbours(Cell c)

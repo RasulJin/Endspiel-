@@ -1,0 +1,84 @@
+# Зал 3 — «Оружейная капитана»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WW....................WW
+WW.F......S.........F.WW
+WW....................WW
+WW..S............S....WW
+WW....................WW
+WW....................WW
+WWww^^^^^wwwwww^^^^^wwWW
+WWWWrrrrrWWWWWWrrrrrWWWW
+W.........WWWW........WW
+W.F......,,,,,......F.WW
+W........,.,.,........WW
+W.........wwww...S....WW
+W.........WWWW........WW
+WwwwwwwwwwWWWWwwwwwwwwWW
+[height]
+444455554455554455554444
+444451154451154451154444
+455551155551155551155554
+451111111111111111111154
+451111111111111111111154
+451111111111111111111154
+451111111111111111111154
+451111111111111111111154
+451111111111111111111154
+451100000111111000001154
+442200000222222000002244
+400000000033330000000044
+400000000000000000000044
+400000000000000000000044
+400000000011110000000044
+400000000022220000000044
+411111111133331111111144
+[start]
+2 1 8
+[foes]
+Captain 11 10
+Mage 5 11
+Archer 16 11
+Swordsman 13 11
+[doors]
+5 14
+11 14
+17 14
+[theme]
+void #231A14
+shade #46343A
+sky #66584E
+equator #48403E
+ground #2E241E
+key #C8B090
+fire #FFA84A
+glow #FFC860
+haze #8A6020
+ember #FFC860
+gate #FFB860
+vane 11,7
+vane 11,7
+vane 11,7
+vane 11,7
+[props]
+BannerGold 3 13.43 0 1.0
+Torch 9 13.43 0 1.35
+BannerGold 15 13.43 0 1.0
+Torch 21 13.43 0 1.35
+Crate 10 12 120 0 1.25
+Barrel 4 10 200 0 1.25
+Crate 17 10 0 0 1.25
+Torch 1 5.43 0 1.35
+Torch 9 5.43 0 1.35
+Torch 21 5.43 0 1.35
+BannerGold 11 4.43 0 1.0
+Torch 13 4.43 0 1.35
+Barrel 17 2 200 0 1.25
+Gold 20 5
+Gold 21 4 40
+Bones 4 5 10
+Gold 3 13 0 0 1.2
+Gold 20 13 80 0 1.2
+Rubble 7 2 50

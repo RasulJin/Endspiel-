@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Jam.Core
+{
+    // One thing an enemy could do this turn: go to a cell, and show a blow from there (or none).
+    public sealed class EnemyOption
+    {
+        public Cell Cell;
+        public Intent Intent;   // null: only moves
+        public Unit Victim;
+        public int Risk;        // the damage the player could deal it there
+        public int Cost;        // points
+        public bool Kills, Back;   // Back: keeps away from the player's blows
+    }
+
+    // How the enemies think. By themselves they weigh blows against danger, fight together, don't shoot their own and don't
+    // walk one by one into the player's reach. A mind above them (Claude, see LichMind) may choose for each from its options.
+    public sealed partial class Battle
+    {
+        Dictionary<int, EnemyOption> orders;
+        readonly HashSet<int> obeyed = new();   // who has done what it was told this turn
+        bool planning;   // only weighing: the points aren't counted
+        Dictionary<Cell, List<(int id, int damage, bool afterMove)>> threats = new();
+
+        // ---- what the player could hit next turn, at once or after one move
+
+        void MapThreats()
+        {
+            threats = new();
+            foreach (var p in Alive(Side.Player).Where(p => p.Exhausted <= 1 && p.Kind != Kind.King))
+            {
+                var home = p.Cell;
+                int damage = p.Kind == Kind.Bishop ? p.Def.Damage : AttackDamage(p, home);
+                var now = new HashSet<Cell>(AttackZone(p));
+                var later = new HashSet<Cell>();
+                foreach (var c in MoveOptions(p)) { p.Cell = c; foreach (var z in AttackZone(p)) later.Add(z); p.Cell = home; }
+                foreach (var c in now) Add(c, (p.Id, damage, false));
+                foreach (var c in later) if (!now.Contains(c)) Add(c, (p.Id, damage, true));
+            }
+            void Add(Cell c, (int, int, bool) t) { if (!threats.TryGetValue(c, out var l)) threats[c] = l = new(); l.Add(t); }
+        }
+
+        // The two hardest blows that could land there: that's about what five action points buy.
+        int Danger(Cell c) => threats.TryGetValue(c, out var l) ? l.OrderByDescending(t => t.damage).Take(2).Sum(t => t.damage) : 0;
+
+        double Risk(Unit u, Cell c)
+        {
+            double risk = InAllyFire(u, c) ? 16 : 0;
+            int d = Danger(c);
+            if (d == 0) return risk;
+            double care = u.Kind switch { Kind.Archer or Kind.Mage or Kind.Necromancer => 0.4, Kind.Captain or Kind.Queen => 0.15, _ => 0.2 };
+            if (Alive(Side.Enemy).Count() == 1) care *= 0.4;   // the last one has nothing to wait for
+            return risk + care * (Math.Min(d, u.Hp) + (d >= u.Hp ? 6 : 0));
+        }
+
+        // Where another enemy's shown blow will land: standing there gets you hit by your own.
+        bool InAllyFire(Unit u, Cell c) => Alive(Side.Enemy).Any(e => e != u && e.Intents.Any(i => ShownCells(e, i).Contains(c)));
+
+        // Standing on a relic keeps a pawn from it.
+        double Guards(Cell c) => relics.ContainsKey(c) && Alive(Side.Player).Any(p => p.Kind == Kind.Pawn && p.Cell.Distance(c) <= 6) ? 1.5 : 0;
+
+        // ---- how good a blow is
+
+        double Worth(Unit u, Unit t, Intent i)
+        {
+            if (t.Kind == Kind.King) return 14;
+            double w = Math.Min(i.Damage, t.Hp) + (t.Hp <= i.Damage ? 5 : 0) + (t.Thorns ? -8 : 0);
+            if (t.Guard) w -= 2;
+            w += 2.0 * (t.MaxHp - t.Hp) / t.MaxHp;                              // the wounded first
+            if (t.Hp > i.Damage && t.Hp <= 2 * i.Damage) w += 2;                // a friend may finish it
+            if (t.Kind == Kind.Pawn && relics.Keys.Any(r => r.Distance(t.Cell) <= 3)) w += 3;   // about to inherit
+            return w;
+        }
+
+        // ---- where to go with nobody to hit
+
+        // Nearer to the prey, but not alone into the player's reach: out of it, the first turns are spent gathering.
+        Cell? StepTo(Unit u)
+        {
+            var steps = StepsFrom(u.Cell);
+            var prey = Alive(Side.Player).Where(p => !p.Cloaked)
+                .OrderBy(p => (steps.TryGetValue(p.Cell, out int s) ? s : 999) + p.Hp / 6.0 - (p.Kind == Kind.King ? 2 : 0)).FirstOrDefault();
+            if (prey == null) return null;
+            var way = StepsFrom(prey.Cell);
+            bool gather = Turn <= 2 && Alive(Side.Enemy).Count(e => e.Def.Damage > 0) > 1;
+            double Cost(Cell c)
+            {
+                double cost = way.TryGetValue(c, out int s) ? s : 999;
+                cost += Risk(u, c) * (gather ? 1.2 : 0.5) - Guards(c);
+                if (gather && Danger(c) >= u.Hp) cost += 4;
+                return cost;
+            }
+            return EnemyCells(u).OrderBy(Cost).ThenBy(c => c.Distance(u.Cell)).Cast<Cell?>().FirstOrDefault();
+        }
+
+        // ---- the mind above
+
+        // The best things this enemy could do now, from which a mind above may choose. The first is what it would do by itself.
+        public List<EnemyOption> Options(Unit u, int max)
+        {
+            var list = new List<EnemyOption>();
+            if (!u.Alive || u.Stunned > 0 || u.Def.Damage <= 0) return list;
+            kingOpen = Turn - kingAimed >= 2;
+            MapThreats();
+            planning = true;   // the points come when they move
+            foreach (var p in Plans(u).OrderByDescending(p => p.score))
+            {
+                if (list.Count >= max) break;
+                if (list.Count(o => o.Victim == p.victim) >= 2) continue;   // different choices, not one blow from ten cells
+                list.Add(Option(u, p.cell, p.intent, p.victim));
+            }
+            planning = false;
+            if (Speed(u) > 0 && StepTo(u) is { } to) list.Add(Option(u, to, null, null));
+            var back = EnemyCells(u).Where(c => !InAllyFire(u, c)).OrderBy(Danger).ThenBy(c => c.Distance(u.Cell)).Cast<Cell?>().FirstOrDefault();
+            if (back != null && list.All(o => o.Intent != null || !o.Cell.Equals(back.Value)))
+            {
+                var away = Option(u, back.Value, null, null);
+                away.Back = true;
+                list.Add(away);
+            }
+            return list;
+        }
+
+        EnemyOption Option(Unit u, Cell c, Intent i, Unit victim) => new()
+        {
+            Cell = c, Intent = i, Victim = victim, Risk = Danger(c), Cost = WalkCost(u, c) + (i != null ? Defs.AttackCost : 0),
+            Kills = i != null && victim != null && victim.Hp <= i.Damage,
+        };
+
+        // Does as told, if it is still possible after the others have moved; false: think for yourself.
+        bool Obey(Unit u)
+        {
+            if (orders == null || Taunter(u) != null || !orders.TryGetValue(u.Id, out var o) || !obeyed.Add(u.Id)) return false;
+            if (!o.Cell.Equals(u.Cell) && !EnemyCells(u).Contains(o.Cell)) return false;
+            if (EnemyAp < WalkCost(u, o.Cell) + (o.Intent != null ? Defs.AttackCost : 0)) return false;
+            if (o.Intent == null) { Walk(u, o.Cell); return true; }
+            var home = u.Cell;
+            u.Cell = o.Cell;
+            var i = new Intent(o.Intent.Type, o.Intent.Target, u.Def.Damage, o.Intent.Dx, o.Intent.Dy, o.Intent.Range, u.Kind == Kind.Queen && queenRicochet);
+            var hit = HitCells(u, i).Select(At).Where(t => t != null && t != u).ToList();
+            int aimed = Alive(Side.Enemy).Count(e => e != u && e.Intents.Any(x => King != null && HitCells(e, x).Contains(King.Cell)));
+            bool fine = hit.Any(t => t.Side == Side.Player && !t.Cloaked) && (!hit.Contains(King) || kingOpen && aimed < KingTargetsMax);
+            u.Cell = home;
+            if (!fine) return false;
+            Walk(u, o.Cell);
+            Strike(u, i);
+            return true;
+        }
+    }
+}

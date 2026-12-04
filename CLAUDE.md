@@ -1,6 +1,6 @@
-# Pieces of Mind (Dungeon GameJam SU 2026)
+# Шахматное подземелье (Dungeon GameJam SU 2026, название временное)
 
-Настольное подземелье в духе D&D на Unity 6000.6.4f1 (URP, Input System): герои-фигурки с характером не всегда слушаются. Дизайн — `docs/superpowers/specs/`, планы — `docs/superpowers/plans/`.
+Шахматный пошаговый рогалик в подземелье на Unity 6000.6.4f1 (URP, Input System). Дизайн — `docs/superpowers/specs/`, планы — `docs/superpowers/plans/`.
 
 ## Сборки
 - `Jam.Core` — чистая логика без Unity (`noEngineReferences`), namespace `Jam.Core`.
