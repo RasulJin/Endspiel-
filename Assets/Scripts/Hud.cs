@@ -256,23 +256,8 @@ namespace Jam
         int Times(Ability a) => (run != null && run.Uses.TryGetValue(Defs.Abilities[a].Name, out int n) ? n : 0)
             + battle.Log.Count(e => e.Type == Ev.Say && e.Text == Defs.Abilities[a].Name && battle.Get(e.Unit) is { Born: Side.Player });
 
-        // The Lich is seen writing: the first use of a learned ability, and any ability's third use (sealed: the Queen's now).
-        public void Recorded(Ability a)
-        {
-            if (run == null) return;
-            var box = taught.transform.parent;
-            if (Times(a) == Run.Seal)
-            {
-                Title("ЗАПОМНЕНО: «" + Defs.Abilities[a].Name + "»", "Третий раз. Это применят против тебя в тронном зале", Palette.Hex("#8FE08A"), 2.6f);
-                Sfx.Play("check", 0.5f);
-                box.localScale = Vector3.one * 1.35f;
-                return;
-            }
-            if (!run.Learned.Contains(a) || !run.Recorded.Add(a)) return;
-            Title("Записано: «" + Defs.Abilities[a].Name + "»", "Это применят против тебя в тронном зале", Palette.Hex("#8FE08A"), 2.2f);
-            Sfx.Play("time", 0.6f);
-            box.localScale = Vector3.one * 1.25f;   // the plaque swells and settles: that is where it went
-        }
+        // The Lich's "written down" / "ЗАПОМНЕНО" titles are gone (the player: they got in the way of the game); the rule of three still holds.
+        public void Recorded(Ability a) { }
 
         public void Tip(string text)
         {
