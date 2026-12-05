@@ -106,6 +106,21 @@ namespace Jam.Tests
             Assert.AreEqual(C(5, 5), pawn.Cell);
         }
 
+        // A shot into the ground flies no farther than a bounce does (4 cells), or it reached any enemy from any distance.
+        [Test]
+        public void Ricochet_IntoTheGround_FliesNoFartherThanABounce()
+        {
+            var b = New();
+            b.Add(Side.Player, Kind.King, C(7, 0));
+            var s = b.Add(Side.Player, Kind.Bishop, C(0, 0));
+            b.Add(Side.Enemy, Kind.Swordsman, C(6, 3));
+            b.Start(Side.Player);
+            var targets = b.AbilityTargets(s, Ability.Ricochet);
+            CollectionAssert.Contains(targets, C(4, 4));
+            CollectionAssert.DoesNotContain(targets, C(5, 5));
+            CollectionAssert.DoesNotContain(targets, C(6, 6));
+        }
+
         [Test]
         public void Ricochet_BouncesOffAnEmptyCell_IntoTheEnemyItSees()
         {

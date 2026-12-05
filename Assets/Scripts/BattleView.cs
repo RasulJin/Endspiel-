@@ -512,7 +512,8 @@ namespace Jam
                             Fx.Wave(f.transform.position + Vector3.up * 0.1f, Palette.Hex("#9CFF8A"), 1.8f, 40);
                             Fx.Shake(Rig, 0.4f, 0.14f);
                         }
-                        Sfx.Play("hit", kill ? 1f : 0.85f);
+                        bool spell = Battle.Get(e.Other) is { Kind: Kind.Bishop or Kind.ShadowBishop or Kind.Mage or Kind.Necromancer or Kind.Queen or Kind.Algorithm };
+                        Sfx.Play(spell ? "spell" : "hit", kill ? 1f : 0.85f);   // a mage's blow lands as magic, not steel
                         Float(f, "-" + e.Amount, kill ? Ui.Gold : Ui.Red, Mathf.Min(86, 44 + e.Amount * 3));
                         var chest = f.transform.position + Vector3.up * 0.6f;
                         Fx.Flash(chest, Palette.Hex("#FFE2B8"), kill ? 1.3f : 0.8f, 0.16f);

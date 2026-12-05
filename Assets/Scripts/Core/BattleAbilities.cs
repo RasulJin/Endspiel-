@@ -87,7 +87,7 @@ namespace Jam.Core
             foreach (var (dx, dy) in Diagonal)
             {
                 var c = u.Cell;
-                for (int far = Far; far > 0; far--)
+                for (int far = BounceRange; far > 0; far--)   // into the ground no farther than a bounce flies
                 {
                     var n = c.Plus(dx, dy);
                     if (!Board.InBounds(n) || Board.StopsSight(n) || At(n) != null) break;
