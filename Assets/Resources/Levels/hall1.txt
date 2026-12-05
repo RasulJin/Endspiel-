@@ -38,10 +38,10 @@ WwwwwwwwwwWWWWwwwwwwwwWW
 [start]
 2 1 8
 [foes]
+Warden 11 12
 Swordsman 6 9
-Archer 13 12
-Swordsman 16 9
-Archer 9 12
+Archer 16 11
+Swordsman 15 9
 [doors]
 5 14
 11 14
@@ -53,10 +53,6 @@ glow #FF9A4A
 haze #8A4230
 gate #FFB860
 ember #FFB060
-vane 11,7
-vane 11,7
-vane 11,7
-vane 11,7
 [props]
 BannerRed 3 13.43 0 1.0
 Torch 9 13.43 0 1.35

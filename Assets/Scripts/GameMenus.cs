@@ -1,4 +1,5 @@
 using System;
+using Jam.Core;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -27,14 +28,18 @@ namespace Jam
             }
             Ui.Divider(screen, new Vector2(X, 168f), 640f, Ui.Gold);
             Ui.Label(screen, Ui.Mid, new Vector2(X, 92f), new Vector2(640f, 120f), 26, Ui.Cream,
-                "Лич подчинил маршала и учится на каждом\nвашем усилении. Победите в четырёх\nбоях и освободите маршала.");
-            float at = -40f;
+                "Лич учится на каждом твоём ходе.\nВсё, что выучишь ты, выучит\nи Герцогиня.");
+            float at = -10f;
             void Item(string name, string text, Action go, Color c, float tall = 78f) { Ui.Button(screen, name, Ui.Mid, new Vector2(X, at), new Vector2(430f, tall), text, tall > 80f ? 38 : 30, go, c); at -= tall + 16f; }
-            Item("Start", "Начать забег", ShowFirstAbility, Ui.Gold, 96f);
-            Item("Settings", "Настройки", () => ShowSettings(ShowTitle), Ui.Cream);
-            Item("How", "Как играть", () => ShowHelp(ShowTitle), Ui.Cream);
-            Item("Quit", "Выход", () => Ask("Выйти из игры?", "Выйти", Quit, ShowTitle), Ui.Grey);
-            Ui.Label(screen, Ui.Mid, new Vector2(X, -490f), new Vector2(760f, 40f), 21, LichMind.On ? LichGreen : Ui.Grey, LichMind.State);
+            Item("Start", "Начать", ShowIntro, Ui.Gold, 96f);   // six halls, the Duchess at the end
+            Item("Mind", "Разум Лича: " + Defs.MindName(Run.Mind), () => { Run.Mind = chosenMind = (Mind)(((int)Run.Mind + 1) % 3); ShowTitle(); }, LichGreen, 70f);   // the same enemies, a different mind
+            Ui.Outlined(Ui.Label(screen, Ui.Mid, new Vector2(X, at + 22f), new Vector2(520f, 60f), 20, Ui.Cream, Defs.MindText(Run.Mind)));
+            at -= 36f;
+            Item("Settings", "Настройки", () => ShowSettings(ShowTitle), Ui.Cream, 60f);
+            Item("How", "Как играть", () => ShowHelp(ShowTitle), Ui.Cream, 60f);
+            Item("Quit", "Выход", () => Ask("Выйти из игры?", "Выйти", Quit, ShowTitle), Ui.Grey, 60f);
+            Ui.Outlined(Ui.Label(screen, Ui.Mid, new Vector2(X, -528f), new Vector2(760f, 26f), 19, LichMind.On ? LichGreen : Ui.Cream, LichMind.State));
+            if (Run.ForceSecret) Ui.Label(screen, Ui.Mid, new Vector2(X, 470f), new Vector2(760f, 30f), 20, Palette.Hex("#9FE8FF"), "Дешифровка: тайный финал откроется");
         }
 
         // ---- the pause
@@ -45,6 +50,12 @@ namespace Jam
         void Update()
         {
             var keys = UnityEngine.InputSystem.Keyboard.current;
+            if (keys != null && keys.f12Key.wasPressedThisFrame && ScreenName == "title" && !Run.ForceSecret)
+            {   // the demo's key: straight to the decoding and the Algorithm (for the jury's three minutes)
+                Run.JumpToSecret();
+                Sfx.Play("time");
+                ShowDecode();
+            }
             if (keys == null || !keys.escapeKey.wasPressedThisFrame || Time.frameCount <= menuAt) return;
             if (ScreenName is not ("menu" or "settings" or "help" or "ask" or "ability" or "remember" or "spoils" or "doors" or "auction") || escape == null || going) return;
             menuAt = Time.frameCount;
@@ -92,7 +103,15 @@ namespace Jam
         }
 
         void ToTitle() { Destroy(gameObject); Create(); }
-        void Restart() { Destroy(gameObject); Create().ShowFirstAbility(); }
+        void Restart()
+        {
+            var old = Run;
+            Destroy(gameObject);
+            var g = Create();
+            g.Run.Mind = old.Mind;
+            g.Run.ForceSecret = old.ForceSecret;
+            g.ShowFirstAbility();
+        }
 
         static void Quit()
         {
@@ -111,12 +130,11 @@ namespace Jam
             escape = back;
             var parts = new[]
             {
-                ("Цель и ход", "Победи всех врагов в зале. Всего четыре боя.\nУ отряда 5 очков действия (ОД) на ход. Остаток копится, до 9. Ход — 1 ОД, атака — 2, вещь — 1.\n" + (Settings.AutoEnd ? "Кончились ОД — через 4 секунды ход перейдёт врагу." : "Ход заканчивает кнопка или пробел.")),
-                ("Враги", "Бьют сразу, в свой ход. У них свои ОД: видны справа сверху.\nНаведи на врага: жёлтое — его ход, красная рамка — кого он\nдостанет, если потратит все очки."),
+                ("Цель и ход", "Победи всех врагов в зале. Шесть залов, у каждого свой хозяин;\nв последнем ждёт Герцогиня. В начале хода кубик даёт 3–8 очков действия (ОД), остаток\nкопится до 9. Ход 1 ОД, атака 2, вещь 1."),
                 ("Герцог", "Сам не бьёт и гибнет от одного удара. Удар по нему виден\nзаранее: это ШАХ. Уйди, заслони или убей того, кто грозит.\nЕсли Герцог остался один, это поражение."),
-                ("Взрыв", "Тратит все ОД. При 4 ОД урон 8, при 9 ОД — 12.\nЗадевает и своих."),
+                ("Взрыв", "Тратит все ОД. При 4 ОД урон 8, при 9 ОД — 12.\nЗадевает и своих. Способности отдыхают 1–2 хода,\nно за ход можно применить несколько разных."),
                 ("Павшие", "Где пал Всадник, Чародей или Паладин, лежит реликвия.\nЛатник, который встанет на неё, станет этой фигурой.\nВ следующем зале павшие вернутся с 1/4 здоровья."),
-                ("Падший маршал", "Всё, чему научишься ты, выучит и маршал. Что не купишь\nна аукционе, заберёт скупщик."),
+                ("Падшая герцогиня", "Всё, чему научишься ты, выучит и Герцогиня.\nПриём, повторённый трижды, Лич запоминает — им ответят тебе.\nЧто не купишь на аукционе, заберёт скупщик."),
             };
             for (int i = 0; i < parts.Length; i++)
             {
@@ -158,14 +176,14 @@ namespace Jam
             void Name(string name, string hint)
             {
                 Ui.Label(p, Ui.Mid, new Vector2(-330f, y + (hint == null ? 0f : 13f)), new Vector2(560f, 44f), 28, Ui.Cream, name, TextAnchor.MiddleLeft, true);
-                if (hint != null) Ui.Label(p, Ui.Mid, new Vector2(-330f, y - 19f), new Vector2(560f, 34f), 20, Ui.Grey, hint, TextAnchor.MiddleLeft);
+                if (hint != null) Ui.Label(p, Ui.Mid, new Vector2(-330f, y - 19f), new Vector2(560f, 34f), 22, Palette.Hex("#CFC4CC"), hint, TextAnchor.MiddleLeft);
             }
             void Slider(string id, string name, float min, float max, float value, Func<float, string> text, Action<float> set, string hint = null)
             {
                 Name(name, hint);
                 var shown = Ui.Label(p, Ui.Mid, new Vector2(540f, y), new Vector2(120f, 44f), 26, Ui.Gold, text(value), bold: true);
                 Ui.Slide(p, id, new Vector2(250f, y), 430f, min, max, value, v => { set(v); shown.text = text(v); Settings.Changed(); });
-                y -= 88f;
+                y -= tab == 1 ? 78f : 88f;   // the screen tab has the most rows
             }
             void Choice(string id, string name, string[] values, int at, Action<int> set, string hint = null)
             {
@@ -174,7 +192,7 @@ namespace Jam
                 void Go(int by) { set((at + by + values.Length) % values.Length); Settings.Changed(); ShowSettings(back); }
                 Ui.Button(p, id + "Less", Ui.Mid, new Vector2(110f, y), new Vector2(64f, 60f), "‹", 34, () => Go(-1));
                 Ui.Button(p, id + "More", Ui.Mid, new Vector2(530f, y), new Vector2(64f, 60f), "›", 34, () => Go(1));
-                y -= 88f;
+                y -= tab == 1 ? 78f : 88f;   // the screen tab has the most rows
             }
             void Flag(string id, string name, bool on, Action<bool> set, string hint = null) => Choice(id, name, new[] { "Нет", "Да" }, on ? 1 : 0, i => set(i == 1), hint);
             string Percent(float v) => Mathf.RoundToInt(v * 100f) + "%";
@@ -192,7 +210,8 @@ namespace Jam
                     Choice("Window", "Режим", new[] { "Весь экран", "Окно" }, Settings.Window ? 1 : 0, i => { Settings.Window = i == 1; Settings.ApplyScreen(); });
                     Choice("Size", "Разрешение", sizes.Select(r => r.Length == 0 ? "Как в системе" : r.Replace("x", " × ")).ToArray(), Mathf.Max(0, sizes.IndexOf(Settings.Resolution)), i => { Settings.Resolution = sizes[i]; Settings.ApplyScreen(); });
                     Slider("Brightness", "Яркость", -0.8f, 0.8f, Settings.Brightness, v => (v > 0f ? "+" : "") + Mathf.RoundToInt(v * 100f), v => Settings.Brightness = v);
-                    Choice("UiScale", "Размер интерфейса", new[] { "Мелкий", "Обычный", "Крупный" }, Settings.UiScale < 0.95f ? 0 : Settings.UiScale > 1.02f ? 2 : 1, i => Settings.UiScale = new[] { 0.88f, 1f, 1.08f }[i]);
+                    Choice("UiScale", "Размер интерфейса", new[] { "Мелкий", "Обычный", "Крупный" }, Settings.UiScale < 0.95f ? 0 : Settings.UiScale > 1.02f ? 2 : 1, i => Settings.UiScale = new[] { 0.88f, 1f, 1.05f }[i]);
+                    Flag("UiWhole", "Интерфейс целиком в окне", Settings.UiWhole, v => Settings.UiWhole = v, "Для окна не 16:9. «Нет»: крупнее, но края могут срезаться");
                     Flag("VSync", "Вертикальная синхронизация", Settings.VSync, v => Settings.VSync = v, "Без рывков картинки");
                     int[] fps = { 0, 30, 60, 120 };
                     Choice("Fps", "Предел кадров в секунду", fps.Select(f => f == 0 ? "Нет" : f.ToString()).ToArray(), Mathf.Max(0, Array.IndexOf(fps, Settings.Fps)), i => Settings.Fps = fps[i], "Работает без синхронизации");
@@ -200,7 +219,7 @@ namespace Jam
                 case 2:
                     float[] speeds = { 1f, 1.5f, 2f };
                     Choice("Speed", "Скорость боя", new[] { "Обычная", "Быстрая", "Очень быстрая" }, Mathf.Max(0, Array.IndexOf(speeds, Settings.Speed)), i => Settings.Speed = speeds[i]);
-                    Flag("AutoEnd", "Передавать ход самому", Settings.AutoEnd, v => Settings.AutoEnd = v, "Через 4 секунды после последнего ОД");
+                    Flag("AutoEnd", "Передавать ход самому", Settings.AutoEnd, v => Settings.AutoEnd = v, "Через 2 секунды после последнего ОД");
                     Flag("Hints", "Подсказки новичку", Settings.Hints, v => Settings.Hints = v, "В первом бою");
                     Flag("Shake", "Тряска камеры", Settings.Shake, v => Settings.Shake = v);
                     Slider("Camera", "Скорость камеры", 0.4f, 2f, Settings.CameraSpeed, Percent, v => Settings.CameraSpeed = v);
@@ -210,7 +229,7 @@ namespace Jam
                     {
                         Name(name, hint);
                         Ui.Field(p, id, new Vector2(320f, y), 540f, value, empty, secret, set);
-                        y -= 88f;
+                        y -= tab == 1 ? 78f : 88f;   // the screen tab has the most rows
                     }
                     Choice("Brain", "Кто думает за врагов", Brain.Services.Select(x => x.Name).ToArray(), Brain.Index, Brain.Choose);
                     if (Brain.Chosen.Id == "off") { Ui.Label(p, Ui.Mid, new Vector2(0f, y - 20f), new Vector2(1000f, 80f), 26, Ui.Cream, "Врагами управляет сама игра. Интернет и ключ не нужны."); break; }

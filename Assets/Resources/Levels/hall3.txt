@@ -1,84 +1,86 @@
-# Зал 3 — «Оружейная капитана»: made by Tools/halls.py, change it there
+# Зал 3 — «Костяной склеп»: made by Tools/halls.py, change it there
 [map]
 WWWWWWWWWWWWWWWWWWWWWWWW
 WWWWWGGWWWWGGWWWWGGWWWWW
 WWWWWGGWWWWGGWWWWGGWWWWW
+WW.....W.......W.......W
+WW...F.W...F...W....F..W
+WW.....W..S.S..W.......W
+WWw.wwwW.......Wwww.wwwW
 WW....................WW
-WW.F......S.........F.WW
-WW....................WW
-WW..S............S....WW
-WW....................WW
-WW....................WW
-WWww^^^^^wwwwww^^^^^wwWW
-WWWWrrrrrWWWWWWrrrrrWWWW
-W.........WWWW........WW
-W.F......,,,,,......F.WW
-W........,.,.,........WW
-W.........wwww...S....WW
-W.........WWWW........WW
-WwwwwwwwwwWWWWwwwwwwwwWW
+WW..F......S.......F..WW
+WWww.wwww......wwww.wwWW
+W.....W..........W.....W
+W.....W..........W.....W
+W.....W..........W.....W
+Www.wwW..........Www.wwW
+W......................W
+W..F................F..W
+WwwwwwwwwwwwwwwwwwwwwwwW
 [height]
-444455554455554455554444
-444451154451154451154444
-455551155551155551155554
-451111111111111111111154
-451111111111111111111154
-451111111111111111111154
-451111111111111111111154
-451111111111111111111154
-451111111111111111111154
-451100000111111000001154
-442200000222222000002244
-400000000033330000000044
-400000000000000000000044
-400000000000000000000044
-400000000011110000000044
-400000000022220000000044
-411111111133331111111144
+444444444444444444444444
+444440044440044440044444
+444440044440044440044444
+440000040000000400000004
+440000040000000400000004
+440000040000000400000004
+441011140000000411101114
+440000000000000000000024
+440000000000000000000034
+441101111000000111101134
+400000200000000002000004
+400000300000000003000004
+400000300000000003000004
+411011400000000004110114
+400000000000000000000004
+400000000000000000000004
+411111111111111111111114
 [start]
-2 1 8
+8 1 8
 [foes]
-Captain 11 10
-Mage 5 11
-Archer 16 11
-Swordsman 13 11
+Necromancer 10 12
+Swordsman 6 8
+Archer 17 12
 [doors]
 5 14
 11 14
 17 14
 [theme]
-void #231A14
-shade #46343A
-sky #66584E
-equator #48403E
-ground #2E241E
-key #C8B090
-fire #FFA84A
-glow #FFC860
-haze #8A6020
-ember #FFC860
-gate #FFB860
-vane 11,7
-vane 11,7
-vane 11,7
-vane 11,7
+void #10182A
+shade #2A3A55
+sky #3E5070
+equator #2A3650
+ground #141C2A
+key #8FB8FF
+fire #7FC8FF
+glow #6FB8FF
+haze #2A4A8A
+ember #9AD0FF
+gate #A0C8FF
+graves 3,12;18,12;11,10;2,5;20,5
 [props]
-BannerGold 3 13.43 0 1.0
+Banner 3 13.43 0 1.0
 Torch 9 13.43 0 1.35
-BannerGold 15 13.43 0 1.0
 Torch 21 13.43 0 1.35
-Crate 10 12 120 0 1.25
-Barrel 4 10 200 0 1.25
-Crate 17 10 0 0 1.25
-Torch 1 5.43 0 1.35
-Torch 9 5.43 0 1.35
-Torch 21 5.43 0 1.35
-BannerGold 11 4.43 0 1.0
-Torch 13 4.43 0 1.35
-Barrel 17 2 200 0 1.25
-Gold 20 5
-Gold 21 4 40
-Bones 4 5 10
-Gold 3 13 0 0 1.2
-Gold 20 13 80 0 1.2
-Rubble 7 2 50
+Obelisk 10 11 40 0 1
+StatuePawn 12 11 120 0 1
+Banner 15 9.43 0 1.0
+ColumnFallen 11 8 0 0 1
+Torch 1 6.43 0 1.35
+Torch 17 2.43 0 1.35
+Cobweb 2 13
+Candles 13 13
+Bones 9 6 40
+Candles 22 6
+Cobweb 21 13 90
+Bones 15 8 200
+Bones 3 12 130 0 1.3
+Bones 18 12 0 0 1.3
+Bones 11 10 60 0 1.3
+Bones 2 5 60 0 1.3
+Bones 20 5 130 0 1.3
+Candle 3.3 12.3
+Candle 18.3 12.3
+Candle 11.3 10.3
+Candle 2.3 5.3
+Candle 20.3 5.3

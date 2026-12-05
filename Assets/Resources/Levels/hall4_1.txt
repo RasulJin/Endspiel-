@@ -1,0 +1,103 @@
+# Зал 4 — «Оружейная скупщика»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WW....................WW
+WW.F.SS..SS..SS..SS.F.WW
+WW....................WW
+WW.S....SS..SS....SS..WW
+WW....................WW
+WW,,,,,,,,,,,,,,,,,,,,WW
+WWF.SS..SS..SS..SS..F.WW
+WW....................WW
+WW..SS..SS....SS..SS..WW
+WW....................WW
+W......................W
+W.F..................F.W
+W......................W
+WwwwwwwwwwwwwwwwwwwwwwwW
+[height]
+444444444444444444444444
+444440044440044440044444
+444440044440044440044444
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+400000000000000000000004
+400000000000000000000004
+400000000000000000000004
+411111111111111111111114
+[start]
+8 1 8
+[foes]
+Captain 12 11
+Mage 18 9
+Archer 7 9
+Swordsman 10 9
+[doors]
+5 14
+11 14
+17 14
+[theme]
+void #231A14
+shade #46343A
+sky #66584E
+equator #48403E
+ground #2E241E
+key #C8B090
+fire #FFA84A
+glow #FFC860
+haze #8A6020
+ember #FFC860
+gate #FFB860
+[props]
+BannerGold 3 13.43 0 1.0
+Torch 9 13.43 0 1.35
+BannerGold 15 13.43 0 1.0
+Torch 21 13.43 0 1.35
+CrateStack 5 12 200 0 1
+Crate 6 12 200 0 1.25
+Barrel 9 12 40 0 1.25
+WeaponRack 10 12 0 0 1
+Crate 13 12 0 0 1.25
+Barrel 14 12 0 0 1.25
+CrateStack 17 12 200 0 1
+Crate 18 12 120 0 1.25
+Barrel 3 10 0 0 1.25
+WeaponRack 8 10 40 0 1
+Crate 9 10 120 0 1.25
+Barrel 12 10 120 0 1.25
+CrateStack 13 10 40 0 1
+Crate 18 10 0 0 1.25
+Barrel 19 10 120 0 1.25
+WeaponRack 4 7 40 0 1
+Crate 5 7 0 0 1.25
+Barrel 8 7 120 0 1.25
+CrateStack 9 7 120 0 1
+Crate 12 7 40 0 1.25
+Barrel 13 7 40 0 1.25
+WeaponRack 16 7 120 0 1
+Crate 17 7 120 0 1.25
+Barrel 4 5 120 0 1.25
+CrateStack 5 5 0 0 1
+Crate 8 5 120 0 1.25
+Barrel 9 5 200 0 1.25
+WeaponRack 14 5 40 0 1
+Crate 15 5 40 0 1.25
+Barrel 18 5 40 0 1.25
+CrateStack 19 5 200 0 1
+Torch 1 3.43 0 1.35
+Gold 20 3
+Gold 3 3 40
+CoinHeap 12 12
+Chest 11 6 0
+Rubble 16 2 50
+Gold 2 10 80

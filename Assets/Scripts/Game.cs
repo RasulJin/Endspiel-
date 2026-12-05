@@ -33,11 +33,15 @@ namespace Jam
             Create();
         }
 
+        static Mind chosenMind = Mind.Master;
+
         public static Game Create(int seed = 0)
         {
             var g = new GameObject("Game").AddComponent<Game>();
-            g.Run = new Run(seed != 0 ? seed : Environment.TickCount);
+            g.Run = new Run(seed != 0 ? seed : Environment.TickCount) { Mind = chosenMind };   // the mind chosen on the title stays chosen
             g.ui = Ui.Canvas(g.transform, "Screens", 20);
+            SecretWords.NewRun();
+            SecretWords.Stamped += g.ShowStamp;
             g.screen = Ui.Rect(g.ui, "Screen", Ui.Mid, Vector2.zero, new Vector2(1920f, 1080f));
             g.fade = Ui.Box(g.ui, "Fade", Ui.Mid, Vector2.zero, new Vector2(5000f, 5000f), Color.clear);
             g.BuildHall(1);
@@ -53,7 +57,7 @@ namespace Jam
             if (hallRoot != null) { hallRoot.gameObject.SetActive(false); Destroy(hallRoot.gameObject); }
             hallRoot = new GameObject("Hall").transform;
             hallRoot.SetParent(transform, false);
-            var map = LevelMap.Parse(Resources.Load<TextAsset>("Levels/hall" + hall).text);
+            var map = LevelMap.Parse(HallText(hall));
             Level = new GameObject("Level").AddComponent<LevelView>();
             Level.transform.SetParent(hallRoot, false);
             var all = new HashSet<Cell>();
@@ -70,6 +74,15 @@ namespace Jam
             Rig.Snap();
         }
 
+        // The hall's map for this run: one of the generated ones (hall2_3...), or the hand-made one when there are none.
+        string HallText(int hall)
+        {
+            int count = 1;
+            while (Resources.Load<TextAsset>("Levels/hall" + hall + "_" + count) != null) count++;
+            int v = Run.Variant(count);
+            return Resources.Load<TextAsset>(v == 0 ? "Levels/hall" + hall : "Levels/hall" + hall + "_" + v).text;
+        }
+
         public void StartFight()
         {
             Clear();
@@ -78,26 +91,23 @@ namespace Jam
             View.Over += FightOver;
             View.Menu += ShowMenu;
             View.Paused = () => ScreenName != "";
+            if (Run.Hall <= Run.LastHall) LichShade.Create(Level);   // the voice of the run has a body over the table (not in the hidden hall: she has fallen)
+            else LichShade.Create(null);
+            View.Hud.Title(Run.HallName(Run.Hall), Run.HallRule(Run.Hall), Ui.Gold, 5.5f);   // what makes this hall unlike the others: still up when the dark has lifted
             string line = LichLine(Run.Hall);
             View.Hud.Banner(line, Palette.Hex("#8FE08A"), 4f);
         }
 
-        public static string LichLine(int hall) => hall switch
-        {
-            1 => "Лич: «Мой разум из магии следит за вами»",
-            2 => "Лич: «Инкубатор кормит мою армию»",
-            3 => "Лич: «Скупщик купил то, что вы не взяли»",
-            _ => "Лич: «Маршал знает всё, чему вы учились»",
-        };
+        public static string LichLine(int hall) => "Архилич: «" + LichVoice.Entry[Math.Clamp(hall, 1, LichVoice.Entry.Length) - 1] + "»";
 
         IEnumerator Emerge()
         {
             Level.Emerge(0f);
             fade.color = Color.black;
-            for (float t = 0f; t < 1f; t += Time.deltaTime / (1.8f / BattleView.Speed))
+            for (float t = 0f; t < 1f; t += Time.deltaTime / (3f / BattleView.Speed))   // slow enough to watch the fires come up
             {
-                fade.color = new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(t * 3f));
-                Level.Emerge(t);
+                fade.color = new Color(0f, 0f, 0f, 1f - Mathf.SmoothStep(0f, 1f, t * 1.6f));
+                Level.Emerge(Mathf.SmoothStep(0f, 1f, t));
                 yield return null;
             }
             fade.color = Color.clear;
@@ -106,11 +116,33 @@ namespace Jam
 
         void FightOver()
         {
+            if (View != null && View.Fx != null) View.Fx.DropDie();   // no die over the screens between the fights
             Run.Finish();
             if (View != null) View.Hud.gameObject.SetActive(false);
             if (Run.Stage == Stage.Lost) ShowEnd(false);
             else if (Run.Stage == Stage.Won) ShowEnd(true);
+            else if (Run.Stage == Stage.Decoded) ShowDecode();
             else ShowSpoils();
+        }
+
+        // A secret word at work: a stamp in the corner, pressed in and gone.
+        void ShowStamp(string word)
+        {
+            if (this == null || ui == null) return;
+            var box = Ui.Framed(ui, "Stamp", new Vector2(0f, 1f), new Vector2(260f, -122f), new Vector2(380f, 124f), Ui.Red);   // the top-left corner: above every window, off the fight's middle
+            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, 30f), new Vector2(340f, 30f), 22, Ui.Cream, "секретное слово");
+            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, -12f), new Vector2(340f, 56f), 40, Ui.Red, word.ToUpperInvariant(), bold: true);
+            box.transform.localRotation = Quaternion.Euler(0f, 0f, -7f);
+            Sfx.Play("coin", 0.5f);
+            StartCoroutine(Press(box.transform));
+        }
+
+        static IEnumerator Press(Transform box)
+        {
+            for (float t = 0f; t < 1f && box != null; t += Time.unscaledDeltaTime / 0.25f) { box.localScale = Vector3.one * Mathf.Lerp(1.7f, 1f, t * t); yield return null; }
+            yield return new WaitForSecondsRealtime(2.2f);
+            for (float t = 0f; t < 1f && box != null; t += Time.unscaledDeltaTime / 0.4f) { box.localScale = Vector3.one * (1f - t); yield return null; }
+            if (box != null) Destroy(box.gameObject);
         }
 
         // ---- screens
@@ -134,11 +166,79 @@ namespace Jam
             return (RectTransform)box.transform;
         }
 
+        // The story in four lines, one after another; a click goes on at once.
+        public static readonly string[] Intro =
+        {
+            "Герцогиня ушла под землю искать лекарство от смерти. Нашла того, кто им торгует.",
+            "Лич не убивает гостей сразу. Он их изучает — и каждый следующий умирает быстрее.",
+            "Через месяц из подземелья донёсся чужой голос. Он звал Герцога по имени.",
+            "Герцог взял пятерых и спустился. Голос ждал.",
+        };
+
+        public void ShowIntro()
+        {
+            var p = Page("intro", "Эндшпиль", null, new Vector2(1400f, 660f), 0.85f);
+            MenuOver(ShowIntro);
+            var lines = new List<Text>();
+            for (int i = 0; i < Intro.Length; i++)
+            {
+                var t = Ui.Label(p, Ui.Mid, new Vector2(0f, 150f - i * 92f), new Vector2(1250f, 86f), i == Intro.Length - 1 ? 36 : 32, i == Intro.Length - 1 ? Ui.Gold : Ui.Cream, Intro[i]);
+                t.color = new Color(t.color.r, t.color.g, t.color.b, 0f);
+                lines.Add(t);
+            }
+            Ui.Button(p, "Go", Ui.Mid, new Vector2(0f, -258f), new Vector2(340f, 84f), "В подземелье", 34, ShowFirstAbility);
+            StartCoroutine(Reveal(lines));
+        }
+
+        static IEnumerator Reveal(List<Text> lines)
+        {
+            foreach (var t in lines)
+            {
+                for (float k = 0f; k < 1f && t != null; k += Time.unscaledDeltaTime / 0.8f) { t.color = new Color(t.color.r, t.color.g, t.color.b, k); yield return null; }
+                if (t == null) yield break;   // gone on already
+                t.color = new Color(t.color.r, t.color.g, t.color.b, 1f);
+                float said = Sfx.Voice(t.text);
+                yield return new WaitForSecondsRealtime(Mathf.Max(1.1f, said + 0.3f));   // the next line waits for the voice: it never cuts it
+            }
+        }
+
+        // The secret end: she has fallen, but the voice goes on. Дешифровка.
+        public static readonly string[] Decode =
+        {
+            "Герцогиня вздохнула — сама, впервые за год. Но голос под троном не умолк.",
+            "«Ты сломал мою куклу. Я не сержусь: она всё равно устала.»",
+            "«Каждого, кто приходит, я читаю, как книгу. Тебя не смог: ты ни разу не повторился.»",
+            "«Спускайся. Архилич больше не прячется за чужими спинами.»",
+        };
+
+        public void ShowDecode()
+        {
+            var p = Page("decode", "Дешифровка", null, new Vector2(1400f, 660f), 0.9f);
+            SecretWords.Stamp("Дешифровка");
+            var lines = new List<Text>();
+            for (int i = 0; i < Decode.Length; i++)
+            {
+                var t = Ui.Label(p, Ui.Mid, new Vector2(0f, 150f - i * 92f), new Vector2(1250f, 86f), 30, i == 0 ? Ui.Cream : Palette.Hex("#9FE8FF"), Decode[i]);
+                t.color = new Color(t.color.r, t.color.g, t.color.b, 0f);
+                lines.Add(t);
+            }
+            Ui.Button(p, "Go", Ui.Mid, new Vector2(0f, -258f), new Vector2(380f, 84f), "Спуститься", 34, () => { Clear(); Run.EnterSecret(); BuildHall(Run.Hall); StartFight(); StartCoroutine(Emerge()); });
+            Sfx.Play("dark");
+            StartCoroutine(Reveal(lines));
+        }
+
         public void ShowFirstAbility()
         {
-            var p = Page("ability", "Выбери первую способность", "Всё, что выберешь, выучит и Маршал.", new Vector2(1500f, 700f));
+            var p = Page("ability", "Выбери первую способность", "Всё, что выберешь, выучит и Герцогиня.", new Vector2(1500f, 790f));
             MenuOver(ShowFirstAbility);
             AbilityCards(p, Run.Offers, a => { Run.Choose(a); Remember(a, () => { StartFight(); StartCoroutine(Emerge()); }); });
+            Decline(p, -340f, () => { Clear(); StartFight(); StartCoroutine(Emerge()); });
+        }
+
+        // Not learning is a choice too: the Queen won't have it either.
+        void Decline(Transform p, float y, Action then)
+        {
+            Ui.Button(p, "Decline", Ui.Mid, new Vector2(0f, y), new Vector2(560f, 56f), "Не учить: Герцогиня не узнает · +" + Run.DeclineGold + " золота", 24, () => { Sfx.Play("coin"); Run.Decline(); then(); }, Ui.Grey);
         }
 
         void AbilityCards(Transform p, List<Ability> offers, Action<Ability> pick)
@@ -157,22 +257,17 @@ namespace Jam
             }
         }
 
-        // The Lich has seen it: a beat of story, so the player knows who will use this later.
-        void Remember(Ability a, Action then)
-        {
-            var p = Page("remember", "Лич: «Запомню и это»", null, new Vector2(1000f, 400f));
-            MenuOver(() => Remember(a, then));
-            Ui.Label(p, Ui.Mid, new Vector2(0f, 20f), new Vector2(900f, 120f), 30, Ui.Cream, "Теперь «" + Defs.Abilities[a].Name + "» знаешь и ты, и Маршал.");
-            Ui.Button(p, "Go", Ui.Mid, new Vector2(0f, -120f), new Vector2(320f, 84f), "Дальше", 34, () => { Clear(); then(); });
-        }
+        // A new trick goes straight on (the page «Лич: запомню и это» got in the player's way).
+        void Remember(Ability a, Action then) { Clear(); then(); }
 
         public void ShowSpoils()
         {
             bool choose = Run.Offers.Count > 0;
-            var p = Page("spoils", "Зал пройден", "Ты получил ключ и " + Run.WinGold + " золота. Всего золота: " + Run.Gold + ".", choose ? new Vector2(1500f, 720f) : new Vector2(1100f, 560f), 0.5f);
+            var p = Page("spoils", "Зал пройден", "+" + Run.WinGold + " золота. Всего: " + Run.Gold + ".", choose ? new Vector2(1500f, 800f) : new Vector2(1100f, 560f), 0.5f);
             MenuOver(ShowSpoils);
-            if (choose) { AbilityCards(p, Run.Offers.ToList(), a => { Run.Choose(a); Remember(a, Next); }); return; }
-            if (Run.HallReward == Reward.Gold) { Ui.Picture(p, Ui.Mid, new Vector2(0f, 10f), 170f, "IconGold"); Ui.Label(p, Ui.Mid, new Vector2(0f, -100f), new Vector2(900f, 50f), 30, Ui.Gold, "И ещё " + Run.DoorGold + " золота"); }
+            if (Run.Skull) Ui.Label(p, Ui.Mid, new Vector2(0f, p.sizeDelta.y / 2f - 185f), new Vector2(900f, 40f), 26, Ui.Red, "Дверь с черепом: награда двойная", bold: true);
+            if (choose) { AbilityCards(p, Run.Offers.ToList(), a => { Run.Choose(a); Remember(a, Next); }); Decline(p, -345f, Next); return; }
+            if (Run.HallReward == Reward.Gold) { Ui.Picture(p, Ui.Mid, new Vector2(0f, 10f), 170f, "IconGold"); Ui.Label(p, Ui.Mid, new Vector2(0f, -100f), new Vector2(900f, 50f), 30, Ui.Gold, "И ещё " + Run.DoorGold * (Run.Skull ? 2 : 1) + " золота"); }
             else if (Run.Found.Count == 0) Ui.Label(p, Ui.Mid, Vector2.zero, new Vector2(900f, 60f), 30, Ui.Grey, "Сундук: сумка уже полна");
             for (int i = 0; i < Run.Found.Count && Run.HallReward == Reward.Chest; i++)
             {
@@ -187,6 +282,7 @@ namespace Jam
 
         void Next()
         {
+            if (Run.Stage == Stage.Spoils && Run.Offers.Count > 0) { ShowSpoils(); return; }   // the skull's second ability
             Run.LeaveSpoils();
             if (Run.Stage == Stage.Auction) ShowAuction(); else ShowDoors();
         }
@@ -195,11 +291,13 @@ namespace Jam
 
         public void ShowAuction()
         {
+            SecretWords.Stamp("Аукцион");
             var a = Run.Auction;
             var p = Page("auction", "Аукцион скупщика", a.Said, new Vector2(1780f, 900f), 0.55f);
             MenuOver(ShowAuction);
             Ui.Label(p, Ui.Mid, new Vector2(-600f, 255f), new Vector2(460f, 40f), 30, Ui.Gold, "Твоё золото: " + Run.Gold, bold: true);
             Ui.Label(p, Ui.Mid, new Vector2(600f, 255f), new Vector2(460f, 40f), 30, Ui.Red, "Деньги скупщика: " + a.Free, bold: true);
+            Ui.Label(p, Ui.Mid, new Vector2(0f, 255f), new Vector2(720f, 60f), 22, Ui.Cream, "Перебей скупщика — вещь твоя, иначе он возьмёт её в бой.\nНавык — по твёрдой цене, только для тебя.");
             for (int i = 0; i < a.Lots.Count; i++)
             {
                 var lot = a.Lots[i];
@@ -210,16 +308,16 @@ namespace Jam
                 var card = Ui.Framed(p, "Lot" + i, Ui.Mid, new Vector2((i - (a.Lots.Count - 1) / 2f) * 342f, -30f), new Vector2(326f, 510f), lot.Sold ? Ui.Green : lot.ToCaptain ? Ui.Red : item ? Hud.TierColour(lot.Item.Value) : Ui.Grey);
                 Ui.Picture(card.transform, Ui.Mid, new Vector2(0f, 165f), 140f, item ? "Item" + lot.Item : "IconAbility");
                 Ui.Label(card.transform, Ui.Mid, new Vector2(0f, 72f), new Vector2(276f, 50f), 24, Ui.Cream, name, bold: true);
-                Ui.Label(card.transform, Ui.Mid, new Vector2(0f, -2f), new Vector2(268f, 100f), 19, Ui.Grey, text);
+                Ui.Label(card.transform, Ui.Mid, new Vector2(0f, -2f), new Vector2(276f, 110f), 21, Ui.Cream, text);
                 if (lot.Sold) { Ui.Label(card.transform, Ui.Mid, new Vector2(0f, -150f), new Vector2(300f, 60f), 36, Ui.Green, "Твоё", bold: true); continue; }
                 if (lot.ToCaptain) { Ui.Label(card.transform, Ui.Mid, new Vector2(0f, -150f), new Vector2(300f, 60f), 34, Ui.Red, item ? "У скупщика" : "Пропала", bold: true); continue; }
-                Ui.Label(card.transform, Ui.Mid, new Vector2(0f, -82f), new Vector2(300f, 36f), 24, Ui.Red, "Скупщик даёт " + lot.Bid, bold: true);
-                var bid = Ui.Button(card.transform, "Bid" + i, Ui.Mid, new Vector2(0f, -136f), new Vector2(264f, 66f), "Дать " + lot.Answer, 30, () => { Sfx.Play("coin"); if (a.Bid(lot)) { if (lot.Ability is { } got) { Remember(got, ShowAuction); return; } } ShowAuction(); });
+                Ui.Label(card.transform, Ui.Mid, new Vector2(0f, -82f), new Vector2(300f, 36f), 24, Ui.Red, (item ? "Скупщик даёт " + lot.Bid : "Твёрдая цена"), bold: true);
+                var bid = Ui.Button(card.transform, "Bid" + i, Ui.Mid, new Vector2(0f, -136f), new Vector2(264f, 66f), (item ? "Дать " : "Купить за ") + lot.Answer, 30, () => { Sfx.Play("coin"); if (a.Bid(lot)) { if (lot.Ability is { } got) { Remember(got, ShowAuction); return; } } ShowAuction(); });
                 bid.interactable = a.CanBid(lot);
-                string why = item && Run.Items.Count >= Defs.MaxItems ? "Сумка полна" : Run.Gold < lot.Answer ? "Мало золота" : "";
-                if (why.Length > 0) bid.GetComponentInChildren<Text>().text = why;
+                // the price stays on the button; why it can't be paid goes under it
+                string why = item && Run.Items.Count >= Defs.MaxItems ? "Сумка полна" : Run.Gold < lot.Answer ? "Мало золота" : item && !a.CanRaise(lot) ? "Спорить ему не на что" : "";
                 if (lot.Raised) Ui.Button(card.transform, "Yield" + i, Ui.Mid, new Vector2(0f, -204f), new Vector2(264f, 54f), "Уступить", 25, () => { a.Yield(lot); ShowAuction(); }, Ui.Grey);
-                else Ui.Label(card.transform, Ui.Mid, new Vector2(0f, -203f), new Vector2(270f, 60f), 18, item ? Ui.Red : Ui.Grey, (item ? "Не купишь —\nзаберёт скупщик" : "Не купишь — пропадёт") + (a.CanRaise(lot) ? "" : ". Спорить ему не на что"));
+                if (why.Length > 0) Ui.Label(card.transform, Ui.Mid, new Vector2(0f, lot.Raised ? -248f : -203f), new Vector2(300f, 40f), 21, bid.interactable ? Ui.Grey : Ui.Red, why);
             }
             Ui.Button(p, "Leave", Ui.Mid, new Vector2(0f, -370f), new Vector2(420f, 86f), "Закончить торги", 34, () => { Run.LeaveAuction(); ShowDoors(); });
         }
@@ -233,18 +331,24 @@ namespace Jam
             if (View != null) { Destroy(View.Overlay.gameObject); Destroy(View.gameObject); View = null; }
             Rig.LookAtDoors(true);
             var head = Ui.Framed(screen, "Head", Ui.Mid, new Vector2(0f, 455f), new Vector2(960f, 96f), Ui.Gold, false);
-            Ui.Label(head.transform, Ui.Mid, Vector2.zero, new Vector2(930f, 90f), 34, Ui.Cream, Run.Doors.Count > 0 ? "Выбери дверь. Награда — после боя за ней." : "Последняя дверь. За ней Падший маршал.", bold: true);
+            Ui.Label(head.transform, Ui.Mid, Vector2.zero, new Vector2(930f, 90f), 34, Ui.Cream, Run.Doors.Count > 0 ? "Выбери дверь. Награда — после боя за ней." : "Последняя дверь. За ней Падшая герцогиня.", bold: true);
             MenuOver(ShowDoors);
             var points = Level.DoorPoints;
             int n = Math.Max(1, Run.Doors.Count);
             for (int i = 0; i < n; i++)
             {
                 int door = n == 1 ? 1 : n == 2 ? i * 2 : i, choice = i;
-                var tag = Ui.Framed(screen, "Door" + i, Ui.Mid, new Vector2((door - 1) * 420f, 120f), new Vector2(Run.Doors.Count == 0 ? 320f : 250f, Run.Doors.Count == 0 ? 100f : 220f), Ui.Gold);
+                bool skull = i == Run.SkullDoor;
+                var tag = Ui.Framed(screen, "Door" + i, Ui.Mid, new Vector2((door - 1) * 420f, 120f), new Vector2(Run.Doors.Count == 0 ? 320f : 250f, Run.Doors.Count == 0 ? 100f : skull ? 310f : 220f), skull ? Ui.Red : Ui.Gold);
                 string icon = Run.Doors.Count == 0 ? null : "Icon" + Run.Doors[i];
                 string text = Run.Doors.Count == 0 ? "Тронный зал" : Run.Doors[i] switch { Reward.Gold => "Золото", Reward.Chest => "Сундук", _ => "Способность" };
-                if (icon != null) Ui.Picture(tag.transform, Ui.Mid, new Vector2(0f, 26f), 128f, icon);
-                Ui.Label(tag.transform, Ui.Mid, new Vector2(0f, icon == null ? 0f : -74f), new Vector2(236f, 60f), 31, Ui.Gold, text, bold: true);
+                float up = skull ? 40f : 0f;
+                if (icon != null) Ui.Picture(tag.transform, Ui.Mid, new Vector2(0f, 34f + up), 112f, icon);
+                Ui.Label(tag.transform, Ui.Mid, new Vector2(0f, icon == null ? 0f : -58f + up), new Vector2(236f, 50f), 31, Ui.Gold, text, bold: true);
+                if (skull)
+                {
+                    Ui.Label(tag.transform, Ui.Mid, new Vector2(0f, -100f), new Vector2(230f, 64f), 23, Ui.Red, "Врагов больше\nНаграда ×2", bold: true);
+                }
                 var b = Ui.Live(tag.gameObject);
                 b.onClick.AddListener(() => StartCoroutine(GoThrough(door, choice)));
                 if (door < points.Count) doorTags.Add(((RectTransform)tag.transform, points[door] + Vector3.up * 2.9f));
@@ -292,16 +396,28 @@ namespace Jam
 
         // ---- the end
 
+        // The Lich's last word on this run: what the player leaned on.
+        string LastWord(bool won) => LichVoice.Verdict(Run, won);
+
         public void ShowEnd(bool won)
         {
-            var p = Page("end", won ? "Маршал свободен!" : Run.Battle.KingAlone ? Battle.AloneText : "Герцог пал", null, new Vector2(1100f, 660f), 0.65f);
-            Ui.Label(p, Ui.Mid, new Vector2(0f, 60f), new Vector2(980f, 220f), 32, Ui.Cream, won
-                ? "Разум Лича рассыпался: он умел только повторять.\nМаршал снова выбирает сам и идёт домой вместе с вами."
-                : "Ты дошёл до зала «" + Run.HallName(Run.Hall) + "».\nЛич запомнил всё, что ты выучил.");
+            bool secret = Run.Hall > Run.LastHall;
+            var p = Page("end", won ? (secret ? "Архилич повержен" : "Герцогиня жива") : Run.Battle.KingAlone ? Battle.AloneText : "Герцог пал", null, new Vector2(1100f, 720f), 0.65f);
+            Ui.Label(p, Ui.Mid, new Vector2(0f, 150f), new Vector2(980f, 170f), 30, Ui.Cream, won
+                ? (secret
+                    ? "Архилич рассыпался, как старый пергамент. Герцогиня открывает глаза,\nсмотрит на павших, потом на Герцога. «Твой ход», — говорит она. Своим голосом."
+                    : "Герцогиня жива — но спит и во сне шепчет чужим голосом. Тело ты отбил, разум Лич унёс с собой. Тот, кого он не сможет прочесть, его найдёт.")
+                : "Отряд пал в зале «" + Run.HallName(Run.Hall) + "».\nЛич выучил тебя наизусть. Следующему Герцогу будет труднее.");
+            Ui.Label(p, Ui.Mid, new Vector2(0f, 40f), new Vector2(980f, 36f), 24, Ui.Gold,
+                "Залов пройдено: " + Run.HallsCleared + " из " + Run.Route.Length + "    Врагов сражено: " + Run.Kills + "    Своих потеряно: " + Run.Fallen + "    Ходов: " + Run.Turns);
+            Ui.Label(p, Ui.Mid, new Vector2(0f, 2f), new Vector2(980f, 36f), 24, Ui.Cream, Run.Portrait());
             if (Run.Learned.Count > 0)
-                Ui.Label(p, Ui.Mid, new Vector2(0f, -95f), new Vector2(980f, 50f), 24, Ui.Grey, "Выучено за забег: " + string.Join(", ", Run.Learned.Select(a => Defs.Abilities[a].Name)));
-            Ui.Button(p, "Again", Ui.Mid, new Vector2(0f, -195f), new Vector2(380f, 90f), "Новый забег", 36, Restart);
-            Ui.Button(p, "ToTitle", Ui.Mid, new Vector2(0f, -285f), new Vector2(300f, 56f), "В главное меню", 24, ToTitle, Ui.Grey);
+                Ui.Label(p, Ui.Mid, new Vector2(0f, -34f), new Vector2(980f, 34f), 21, Ui.Grey, "Выучено за забег: " + string.Join(", ", Run.Learned.Select(a => Defs.Abilities[a].Name)));
+            Ui.Label(p, Ui.Mid, new Vector2(0f, -100f), new Vector2(1000f, 80f), 24, secret ? Palette.Hex("#9FE8FF") : Palette.Hex("#8FE08A"),
+                secret ? (won ? "Архилич: «" + LichVoice.ArchWin + "»" : "Архилич: «" + LichVoice.ArchLose + "»") : "Архилич: «" + LastWord(won) + "»", bold: true);
+            Sfx.Voice(secret ? (won ? LichVoice.ArchWin : LichVoice.ArchLose) : won ? "" : LichVoice.LastLine);
+            Ui.Button(p, "Again", Ui.Mid, new Vector2(0f, -200f), new Vector2(380f, 84f), "Новый забег", 36, Restart);
+            Ui.Button(p, "ToTitle", Ui.Mid, new Vector2(0f, -284f), new Vector2(300f, 52f), "В главное меню", 24, ToTitle, Ui.Grey);
         }
     }
 }

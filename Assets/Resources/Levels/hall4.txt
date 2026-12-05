@@ -1,89 +1,103 @@
-# Зал 4 — «Тронный зал Ферзя»: made by Tools/halls.py, change it there
+# Зал 4 — «Оружейная скупщика»: made by Tools/halls.py, change it there
 [map]
-WWWWWWWWWWWWWWWWWWWWWWWW 
-WWWWWGGWWWWGGWWWWGGWWWWW 
-WWWWWGGWWWWGGWWWWGGWWWWW 
-W......................W 
-W.F..................F.W 
-W......S........S......W 
-W......................W 
-W......................W 
-W......................W 
-W......S........S......W 
-W......................W 
-W.F..................F.W 
-WwwrrrrwwwwwwrrrrrwwwwwW 
-WWW....WWWWWW.....WWWWWW 
-W.......................W
-W.F..................F..W
-W.......................W
-Wwww................wwwwW
-   WwwwwwwwwwwwwwwwwW    
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WW....................WW
+WW.F.SS..SS..SS..SS.F.WW
+WW....................WW
+WW..SS....SS..SS....S.WW
+WW....................WW
+WW,,,,,,,,,,,,,,,,,,,,WW
+WW.F..SS..SS..SS..SS.FWW
+WW....................WW
+WW..SS..SS....SS..SS..WW
+WW....................WW
+W......................W
+W.F..................F.W
+W......................W
+WwwwwwwwwwwwwwwwwwwwwwwW
 [height]
-555555555555555555555555 
-555550055550055550055555 
-555550055550055550055555 
-500000000000000000000005 
-500000000000000000000005 
-500000000000000000000005 
-500000000000000000000005 
-500000000000000000000005 
-500000000000000000000005 
-500000000000000000000005 
-500000000000000000000005 
-500000000000000000000005 
-511000011111100000111115 
-522000022222200000222225 
-5000000000000000000000005
-5000000000000000000000005
-5000000000000000000000005
-5111000000000000000011115
-   211111111111111112    
+444444444444444444444444
+444440044440044440044444
+444440044440044440044444
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+400000000000000000000004
+400000000000000000000004
+400000000000000000000004
+411111111111111111111114
 [start]
 8 1 8
 [foes]
-Queen 11 12
-Swordsman 8 11
-Swordsman 15 11
-Archer 13 13
+Captain 11 11
+Mage 5 9
+Archer 16 9
+Swordsman 13 9
 [doors]
-5 16
-11 16
-17 16
+5 14
+11 14
+17 14
 [theme]
-void #1A1030
-shade #3A2A58
-sky #544A80
-equator #3A3060
-ground #221A34
-key #A8A0D8
-fire #B888FF
-glow #9A70FF
-haze #5A2E9A
-ember #C090FF
-gate #B080FF
-doors sealed
-vane 11,6
-vane 11,6
-vane 11,6
-vane 11,6
+void #231A14
+shade #46343A
+sky #66584E
+equator #48403E
+ground #2E241E
+key #C8B090
+fire #FFA84A
+glow #FFC860
+haze #8A6020
+ember #FFC860
+gate #FFB860
 [props]
-Torch 1 15.43 0 1.35
-BannerViolet 3 15.43 0 1.0
-Torch 9 15.43 0 1.35
-BannerViolet 15 15.43 0 1.0
-Torch 21 15.43 0 1.35
-StoneBlock 7 13 200 0 1
-StoneBlock 16 13 200 0 1
-StoneBlock 7 9 40 0 1
-StoneBlock 16 9 0 0 1
-Torch 1 4.43 0 1.35
-Torch 9 4.43 0 1.35
-Torch 21 4.43 0 1.35
-BannerViolet 23 4.43 0 1.0
-Crystal1 1 15 0 0 0.8
-Crystal2 22 15 90 0 0.8
-Bones 5 4 60
-Candles 10 15
-Candles 13 15
-Rubble 18 3 20
+BannerGold 3 13.43 0 1.0
+Torch 9 13.43 0 1.35
+BannerGold 15 13.43 0 1.0
+Torch 21 13.43 0 1.35
+CrateStack 5 12 200 0 1
+Crate 6 12 200 0 1.25
+Barrel 9 12 40 0 1.25
+WeaponRack 10 12 0 0 1
+Crate 13 12 0 0 1.25
+Barrel 14 12 0 0 1.25
+CrateStack 17 12 200 0 1
+Crate 18 12 120 0 1.25
+Barrel 4 10 0 0 1.25
+WeaponRack 5 10 40 0 1
+Crate 10 10 120 0 1.25
+Barrel 11 10 120 0 1.25
+CrateStack 14 10 40 0 1
+Crate 15 10 0 0 1.25
+Barrel 20 10 120 0 1.25
+WeaponRack 6 7 40 0 1
+Crate 7 7 0 0 1.25
+Barrel 10 7 120 0 1.25
+CrateStack 11 7 120 0 1
+Crate 14 7 40 0 1.25
+Barrel 15 7 40 0 1.25
+WeaponRack 18 7 120 0 1
+Crate 19 7 120 0 1.25
+Barrel 4 5 120 0 1.25
+CrateStack 5 5 0 0 1
+Crate 8 5 120 0 1.25
+Barrel 9 5 200 0 1.25
+WeaponRack 14 5 40 0 1
+Crate 15 5 40 0 1.25
+Barrel 18 5 40 0 1.25
+CrateStack 19 5 200 0 1
+Torch 1 3.43 0 1.35
+Gold 3 3
+Gold 20 3 40
+CoinHeap 11 12
+Chest 12 6 0
+Rubble 7 2 50
+Gold 21 10 80

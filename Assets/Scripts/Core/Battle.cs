@@ -5,7 +5,7 @@ using System.Linq;
 namespace Jam.Core
 {
     public enum Phase { Deploy, Player, Enemy, Won, Lost }
-    public enum Ev { Turn, Move, Attack, Shot, Bounce, Blast, Hit, Heal, Die, Spawn, Revive, Transform, Swap, Push, Status, Item, Restore, Ap, EnemyAp, Say, Miss, Intent, Lose, Win }
+    public enum Ev { Turn, Move, Attack, Shot, Bounce, Blast, Hit, Heal, Die, Spawn, Revive, Transform, Swap, Push, Status, Item, Restore, Ap, EnemyAp, Roll, Say, Miss, Intent, Lose, Win }
 
     // One thing that happened, for the screen to play back in order.
     public sealed class BattleEvent
@@ -31,23 +31,37 @@ namespace Jam.Core
         static readonly (int dx, int dy)[] Jumps = { (1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1) };
 
         public readonly Grid Board;
-        public readonly Random Random;
+        public Random Random { get; private set; }
         public readonly Dictionary<Ability, int> Levels;   // the player's: 0 closed, 1 open, 2 improved
-        public readonly List<ItemId> Items;                // the player's, shared with the run
-        public readonly List<ItemId> CaptainItems;
+        public List<ItemId> Items { get; private set; }               // the player's, shared with the run
+        public List<ItemId> CaptainItems { get; private set; }
         public List<Unit> Units { get; private set; } = new();
-        public List<BattleEvent> Log { get; } = new();
+        public List<BattleEvent> Log { get; private set; } = new();
         public Phase Phase { get; private set; } = Phase.Deploy;
         public int Ap { get; private set; }
         public int EnemyAp { get; private set; }   // the enemies' own points, by the same rules: 5 at the start and 5 more each turn
         bool enemyGains;                            // the first turn's points are the start's
+        public int DiceMin = Defs.ApPerTurn, DiceMax = Defs.ApPerTurn;   // a run throws a die; tests keep the points fixed
+        public bool RerollUsed { get; private set; }   // once a hall, before anything is done that turn
+        int apBeforeRoll, apAfterRoll;
+        bool lichSpoke;                                // one line of the Lich's a turn
+
+        // The turn's points: a die, unless they're fixed.
+        int Throw(Side side)
+        {
+            int r = DiceMax > DiceMin ? Defs.DiceFaces[Random.Next(Defs.DiceFaces.Length)] : DiceMin;
+            if (DiceMax > DiceMin) Emit(Ev.Roll, null, null, r, side == Side.Player ? "Кубик" : "Кубик врага");
+            return r;
+        }
         public int Turn { get; private set; }
         public int KingTargetsMax = 1;
+        public Mind MindLevel = Mind.Master;   // how well the Lich plays this fight
         public bool CastleUsed { get; private set; }
         public bool ExplosionUsed { get; private set; }
         public bool SubmitUsed { get; private set; }
         int nextId;
-        List<Cell> fallen = new();   // where enemies died, for the necromancer
+        List<Cell> fallen = new();   // where enemies died and the crypt's graves, for the priestess
+        public IReadOnlyList<Cell> Graves => fallen;
 
         sealed class Snapshot
         {
@@ -57,12 +71,13 @@ namespace Jam.Core
             public int Ap, EnemyAp, Turn, NextId, KingAimed;
             public bool Castle, Explosion, Submit, EnemyGains;
         }
-        readonly List<Snapshot> history = new();
+        List<Snapshot> history = new();
 
         public Battle(Grid board, int seed, Dictionary<Ability, int> levels = null, List<ItemId> items = null, List<ItemId> captainItems = null, HallPlan plan = null)
         {
             Board = board;
             this.plan = plan ?? new HallPlan { StartWidth = board.Width };
+            fallen.AddRange(this.plan.Graves);   // the crypt's graves: the priestess raises from them
             Random = new Random(seed);
             Levels = levels ?? Defs.Abilities.Keys.ToDictionary(a => a, a => 1);
             Items = items ?? new List<ItemId>();
@@ -126,14 +141,17 @@ namespace Jam.Core
             return true;
         }
 
+        // Before the fight a figure may stand anywhere in the squad's three rows: its own two and one more ahead.
+        public const int DeployRows = 3;
         public bool CanStandAtStart(Unit u, Cell c) =>
-            c.Y == u.Cell.Y && c.X >= plan.StartX && c.X < plan.StartX + plan.StartWidth && Board.InBounds(c) && !Board.IsBlocked(c) && (At(c) == null || At(c).Side == Side.Player);
+            c.Y >= plan.StartY && c.Y < plan.StartY + DeployRows && c.X >= plan.StartX && c.X < plan.StartX + plan.StartWidth && Board.InBounds(c) && !Board.IsBlocked(c) && (At(c) == null || At(c).Side == Side.Player);
 
         // The vane has stopped: whoever it points at goes first. Enemies going first only move and show their blows.
         public void Start(Side first)
         {
             if (Phase != Phase.Deploy) return;
-            EnemyAp = Defs.ApPerTurn;
+            if (first == Side.Player) enemyGains = true;   // their die is thrown in their own turn, not before the player's
+            else EnemyAp = Throw(Side.Enemy);
             if (first == Side.Enemy)
             {
                 Phase = Phase.Enemy;
@@ -147,7 +165,9 @@ namespace Jam.Core
             if (Phase == Phase.Won || Phase == Phase.Lost) return;
             Phase = Phase.Player;
             Turn++;
-            Ap = Math.Min(Defs.ApMax, Ap + Defs.ApPerTurn);
+            apBeforeRoll = Ap;
+            Ap = apAfterRoll = Math.Min(Defs.ApMax, Ap + Throw(Side.Player));
+            foreach (var u in Alive(Side.Player).Where(u => u.HealNext > 0).ToList()) { HealUnit(u, u.HealNext); u.HealNext = 0; }   // the Heal's second half
             foreach (var u in Alive(Side.Player))
             {
                 u.Attacked = u.UsedAbility = false;
@@ -157,6 +177,24 @@ namespace Jam.Core
             }
             Save();
             Emit(Ev.Turn, null, null, Ap, "Твой ход");
+        }
+
+        public bool CanReroll => Phase == Phase.Player && !RerollUsed && DiceMax > DiceMin && Ap == apAfterRoll;
+
+        // A bad throw is a choice, not a grudge: throw again, once a hall.
+        public bool Reroll()
+        {
+            if (!CanReroll) return false;
+            RerollUsed = true;
+            Ap = apAfterRoll = Math.Min(Defs.ApMax, apBeforeRoll + Throw(Side.Player));
+            return true;
+        }
+
+        void Lich(string line)
+        {
+            if (lichSpoke) return;
+            lichSpoke = true;
+            Emit(Ev.Say, null, null, 0, "Архилич: «" + line + "»");
         }
 
         public void EndTurn() { if (EnemyStrikes()) EnemyMoves(); }
@@ -178,8 +216,13 @@ namespace Jam.Core
                 if (u.Stunned > 0) u.Stunned--;
                 if (u.Shackled > 0) u.Shackled--;
             }
+            Revive();   // the player's turn has ended
+            CheckEnd();
+            if (Phase is Phase.Won or Phase.Lost) return false;
             Phase = Phase.Enemy;
+            lichSpoke = false;
             Emit(Ev.Turn, null, null, 0, "Ход врага");
+            if (enemyGains) { EnemyAp = Math.Min(Defs.ApMax, EnemyAp + Throw(Side.Enemy)); Emit(Ev.EnemyAp, null, null, EnemyAp); }
             return EnemyPhase();
         }
 
@@ -187,11 +230,16 @@ namespace Jam.Core
         public void EnemyMoves(Dictionary<int, EnemyOption> orders = null)
         {
             if (Phase != Phase.Enemy) return;
+            fallen.RemoveAll(c => At(c) is { Side: Side.Player });   // a grave the squad stands on is sealed: nothing rises from it again
+            if (!foresight && Foresee && MindLevel != Mind.Apprentice) (stance, orders) = Think(orders);   // tries each way on a copy against the player's likely answer
             this.orders = orders;
             obeyed.Clear();
             EnemiesMoveAndShow();
             this.orders = null;
             if (rewound || Phase != Phase.Enemy) return;   // the captain's sands: it's the player's turn of two turns ago
+            Revive();   // the enemies' turn has ended
+            CheckEnd();
+            if (Phase != Phase.Enemy) return;
             foreach (var u in Units.Where(u => u.LinkTurns > 0).ToList())
                 if (--u.LinkTurns == 0) { u.LinkId = -1; }
             StartPlayerTurn();
@@ -213,9 +261,14 @@ namespace Jam.Core
             {
                 case Kind.Rook: return Straight.SelectMany(d => Slide(u.Cell, d.dx, d.dy, u.Def.Speed));
                 case Kind.Bishop: return Diagonal.SelectMany(d => Slide(u.Cell, d.dx, d.dy, u.Def.Speed));
-                case Kind.Queen: return All.SelectMany(d => Slide(u.Cell, d.dx, d.dy, u.Def.Speed));
-                case Kind.Knight: return Jumps.Select(j => u.Cell.Plus(j.dx, j.dy));
+                case Kind.Queen:
+                case Kind.Algorithm: return All.SelectMany(d => Slide(u.Cell, d.dx, d.dy, u.Def.Speed));
+                case Kind.Knight:
+                case Kind.ShadowKnight: return Jumps.Select(j => u.Cell.Plus(j.dx, j.dy));
                 case Kind.King: return All.Select(d => u.Cell.Plus(d.dx, d.dy)).Where(c => Board.CanStep(u.Cell, c));
+                case Kind.Pawn when u.Born == Side.Player && !u.Moved:
+                    // its first move may take it two cells, as in chess, but any way: the passages turn
+                    return Straight.SelectMany(d => Slide(u.Cell, d.dx, d.dy, 2));
                 default: return Straight.Select(d => u.Cell.Plus(d.dx, d.dy)).Where(c => Board.CanStep(u.Cell, c));
             }
         }
@@ -238,6 +291,7 @@ namespace Jam.Core
             if (!CanAct(u) || Ap < MoveCost(u) || !MoveOptions(u).Contains(to)) return false;
             Ap -= MoveCost(u);
             if (u.FreeMoves > 0) u.FreeMoves--;
+            u.Moved = true;
             MoveTo(u, to);
             CheckHeir(u);
             return true;
@@ -264,7 +318,7 @@ namespace Jam.Core
                     for (int far = ranged ? Far : u.Def.Speed; far > 0; far--)   // running up is a move too: no farther than one
                     {
                         var n = c.Plus(dx, dy);
-                        if (!Board.InBounds(n) || Board.IsBlocked(n) || (!ranged && !Board.CanStep(c, n))) break;
+                        if (!Board.InBounds(n) || (ranged ? Board.StopsSight(n) : Board.IsBlocked(n) || !Board.CanStep(c, n))) break;
                         var t = At(n);
                         if (t != null)
                         {
@@ -300,6 +354,9 @@ namespace Jam.Core
             return Defs.ShotDamage(u.Cell.Near(at)) + bonus;
         }
 
+        // What a blow will take off this target, as the screen tells it (his plate included).
+        public int ExpectedDamage(Unit u, Unit t) => t.Kind == Kind.DeathKnight ? Math.Max(1, AttackDamage(u, t.Cell) - Armour) : AttackDamage(u, t.Cell);
+
         public bool CanAttack(Unit u) => CanAct(u) && !u.Attacked && Ap >= Defs.AttackCost;
 
         // A subdued mage's blow: the cross of five cells, everyone in it.
@@ -323,11 +380,17 @@ namespace Jam.Core
             var cell = target.Cell;
             if (!options[0].from.Equals(u.Cell)) MoveTo(u, options[0].from);
             if (u.Kind == Kind.Mage) { MageBlast(u, cell, damage); return true; }
-            bool shot = u.Kind is Kind.Bishop or Kind.Archer or Kind.Queen or Kind.Necromancer;
+            bool shot = u.Kind is Kind.Bishop or Kind.Archer or Kind.Queen or Kind.Necromancer or Kind.Warden or Kind.Algorithm or Kind.ShadowBishop;
             var e = Emit(shot ? Ev.Shot : Ev.Attack, u, target, damage);
             e.To = cell;
             settling = true;   // the capture is played before the victory
             Damage(u, target, damage);
+            if (u.Kind == Kind.Rook && !u.Subdued)   // the paladin's sweep: the two cells beside the target too
+            {
+                int dx = Math.Sign(cell.X - u.Cell.X), dy = Math.Sign(cell.Y - u.Cell.Y);
+                foreach (var side in new[] { cell.Plus(-dy, dx), cell.Plus(dy, -dx) })
+                    if (At(side) is { } t && Hittable(u, t) && t.Alive) Damage(u, t, damage);
+            }
             if (u.Alive && !target.Alive && !shot && !u.Subdued && Free(cell)) MoveTo(u, cell);   // a capture, as in chess
             settling = false;
             CheckHeir(u);
@@ -407,6 +470,9 @@ namespace Jam.Core
             if (target.Kind == Kind.King && Phase == Phase.Enemy && source != null && source.Side == Side.Enemy && !checking.Contains(source.Id))
             { Emit(Ev.Miss, target, source, 0, "Уцелел"); return; }   // only a check that was shown can kill the king
             if (target.Cloaked && !shared) { Emit(Ev.Miss, target, source, 0, "Спрятан"); return; }
+            bool blow = !shared && !reflected && source != null;
+            if (blow && source.Side == Side.Enemy && target.Side == Side.Player) amount += Innate(source, target);
+            if (blow && target.Kind == Kind.DeathKnight) amount = Math.Max(1, amount - Armour);   // his plate
             if (target.Guard) amount = (amount + 1) / 2;
             var p = shared ? null : Partner(target);
             int other = p != null ? amount / 2 : 0;
@@ -414,13 +480,31 @@ namespace Jam.Core
             target.Hp = target.Kind == Kind.King ? 0 : Math.Max(0, target.Hp - amount);
             Emit(Ev.Hit, target, source, amount);
             if (target.Thorns && !reflected && source != null && source.Alive && source != target) Damage(target, source, amount, true, true);
+            if (blow && source.Side == Side.Enemy && source.Alive)
+            {
+                if (source.Kind == Kind.Archer && target.Alive && target.Side == Side.Player && target.Kind != Kind.King) { target.Shackled = Math.Max(target.Shackled, 1); Emit(Ev.Status, target, source, 0, "Пригвождён"); }
+                if (source.Kind == Kind.Mage && source.Hp < source.MaxHp) HealUnit(source, (amount + 1) / 2);   // drinks what it spills
+            }
             if (target.Hp <= 0) Die(target, source);
             if (other > 0) Damage(source, p, other, true, reflected);
         }
 
+        // ---- every monster's own trait (its role text tells it)
+        public const int Armour = 2, FinishBonus = 2;
+
+        // What an enemy's own trait adds to its blow.
+        int Innate(Unit by, Unit t) => by.Kind switch
+        {
+            Kind.Swordsman when t.Hp * 2 < t.MaxHp => FinishBonus,   // the bonebreaker finishes the wounded
+            Kind.SmallSlime => Around(t.Cell).Select(At).Count(o => o != null && o != by && o.Alive && o.Kind == Kind.SmallSlime && o.Side == Side.Enemy),   // the pack
+            _ => 0,
+        };
+
+        public const int KillBonus = 1;
+
         void Die(Unit u, Unit by)
         {
-            if (u.Reincarnation)
+            if (u.Reincarnation && u.Kind == Kind.King)
             {
                 u.Reincarnation = false;
                 u.Hp = Math.Max(1, u.MaxHp / 2);
@@ -428,14 +512,24 @@ namespace Jam.Core
                 return;
             }
             u.Intents.Clear();
-            LeaveRelic(u);
+            if (u.Reincarnation) { u.Reincarnation = false; reviving.Add(u.Id); }   // back when this turn ends, and only itself
+            else
+            {
+                LeaveRelic(u);
+                if (QueenReach(u) is { } q) { rising.Add(u.Cell); Emit(Ev.Status, u, q, 0, "Встанет скелетом"); }
+            }
             Emit(Ev.Die, u, by);
+            if (by is { Side: Side.Player } && u.Born == Side.Enemy && Phase == Phase.Player)
+            {
+                Ap = Math.Min(Defs.ApMax, Ap + KillBonus);   // the finishing blow: a kill buys the next one
+                Emit(Ev.Status, by, null, 0, "Добивание: +" + KillBonus + " ОД");
+            }
             foreach (var o in Units.Where(o => o.LinkId == u.Id)) { o.LinkId = -1; o.LinkTurns = 0; }
             u.LinkId = -1; u.LinkTurns = 0;
             if (u.Born == Side.Enemy)
             {
                 u.Side = u.Born;
-                if (u.Kind is Kind.Swordsman or Kind.Archer or Kind.Mage) fallen.Add(u.Cell);
+                if (u.Kind is Kind.Swordsman or Kind.Archer or Kind.Mage && !u.Called && !u.Risen) fallen.Add(u.Cell);
                 if (u.Kind == Kind.Slime) Split(u);
                 if (u.Kind == Kind.Captain)
                 {
@@ -443,26 +537,78 @@ namespace Jam.Core
                         if (Items.Count < Defs.MaxItems) { Items.Add(item); Emit(Ev.Say, u, null, 0, "Трофей: " + Defs.Items[item].Name); }
                     CaptainItems.Clear();
                 }
+                if (u.Kind is Kind.Queen or Kind.Algorithm && !reviving.Contains(u.Id)) Release(u);
             }
             CheckEnd();
         }
 
+        // The Lich's hold is broken: the dead it moved fall with their mistress, nothing rises or splits.
+        void Release(Unit by)
+        {
+            rising.Clear();
+            reviving.RemoveAll(id => Get(id)?.Born == Side.Enemy);
+            foreach (var o in Units.Where(o => o.Alive && o.Born == Side.Enemy).ToList())
+            {
+                o.Hp = 0;
+                o.Intents.Clear();
+                Emit(Ev.Die, o, by);
+            }
+        }
+
+        List<int> reviving = new();   // fallen with a reincarnation stone: they rise when the turn ends
+        List<Cell> rising = new();    // fallen near the Queen: her skeletons when the turn ends
+        public const int QueenAura = 5;
+
+        // The Queen whose circle the fallen lies in, if any: anyone but the king, her and her called ones, and not twice.
+        Unit QueenReach(Unit u) => u.Kind is Kind.King or Kind.Queen || u.Risen || u.Called ? null
+            : Units.FirstOrDefault(q => q.Alive && q.Kind == Kind.Queen && InAura(q, u.Cell));
+
+        public static bool InAura(Unit q, Cell c) => (q.Cell.X - c.X) * (q.Cell.X - c.X) + (q.Cell.Y - c.Y) * (q.Cell.Y - c.Y) <= QueenAura * QueenAura + QueenAura;   // a round circle, five cells across
+
+        void Revive()
+        {
+            foreach (var id in reviving.ToList())
+            {
+                var u = Get(id);
+                reviving.Remove(id);
+                if (u == null || u.Alive) continue;
+                var cell = Free(u.Cell) ? u.Cell : Cells().Where(Free).OrderBy(c => c.Distance(u.Cell)).Cast<Cell?>().FirstOrDefault();
+                if (cell == null) continue;
+                u.Cell = cell.Value;
+                u.Hp = Math.Max(1, u.MaxHp / 2);
+                Emit(Ev.Revive, u, null, u.Hp, "Реинкарнация");
+            }
+            var queen = Units.FirstOrDefault(q => q.Alive && q.Kind == Kind.Queen);
+            if (queen != null && rising.Count > 0) Emit(Ev.Say, queen, null, 0, "Архилич: «Вставай. Тебя ещё не отпустили.»");
+            foreach (var at in rising)
+            {
+                if (queen == null) break;   // she has fallen: they stay down
+                var cell = Free(at) ? at : Cells().Where(Free).OrderBy(c => c.Distance(at)).Cast<Cell?>().FirstOrDefault();
+                if (cell == null) continue;
+                var s = Add(Side.Enemy, Kind.Swordsman, cell.Value);
+                s.Risen = true;
+                Emit(Ev.Spawn, s, queen);
+            }
+            rising.Clear();
+        }
+
         void Split(Unit slime)
         {
-            var cells = new[] { slime.Cell }.Concat(All.Select(d => slime.Cell.Plus(d.dx, d.dy))).Where(Free).Take(2).ToList();
+            var cells = new[] { slime.Cell }.Concat(All.Select(d => slime.Cell.Plus(d.dx, d.dy))).Where(Free).Take(slime.Counter >= 3 ? 3 : 2).ToList();   // three if it had swallowed someone
             foreach (var c in cells) Emit(Ev.Spawn, Add(Side.Enemy, Kind.SmallSlime, c), slime);
         }
 
         // A king left without his squad can't win: the fight is lost. (A fight that began with him alone goes on.)
         public const string AloneText = "Герцог остался один";
-        public bool KingAlone => King is { Alive: true } k && Units.Any(u => u.Born == Side.Player && u != k) && !Units.Any(u => u.Alive && u.Born == Side.Player && u != k);
+        public bool KingAlone => King is { Alive: true } k && Units.Any(u => u.Born == Side.Player && u != k) && !Units.Any(u => u.Alive && u.Born == Side.Player && u != k)
+            && !reviving.Any(id => Get(id)?.Born == Side.Player);
 
         void CheckEnd()
         {
             if (settling || Phase is Phase.Won or Phase.Lost or Phase.Deploy) return;
             var king = King;
             if (king != null && !king.Alive) { Phase = Phase.Lost; Emit(Ev.Lose, king, null, 0, "Герцог пал"); return; }
-            if (!Units.Any(u => u.Alive && u.Born == Side.Enemy)) { Phase = Phase.Won; Emit(Ev.Win); return; }
+            if (!Units.Any(u => u.Alive && u.Born == Side.Enemy) && !reviving.Any(id => Get(id)?.Born == Side.Enemy)) { Phase = Phase.Won; Emit(Ev.Win); return; }
             if (KingAlone) { Phase = Phase.Lost; Emit(Ev.Lose, king, null, 0, AloneText); }
         }
 
@@ -491,6 +637,7 @@ namespace Jam.Core
             history.RemoveRange(i + 1, history.Count - i - 1);
             Units = s.Units.Select(u => u.Clone()).ToList();
             fallen = new List<Cell>(s.Fallen);
+            rising.Clear();   // the fallen of the undone turns stay undone: no skeleton for them
             Ap = s.Ap; EnemyAp = s.EnemyAp; enemyGains = s.EnemyGains; Turn = s.Turn; relics = new Dictionary<Cell, Kind>(s.Relics);
             CastleUsed = s.Castle; ExplosionUsed = s.Explosion; SubmitUsed = s.Submit;
             kingAimed = s.KingAimed;

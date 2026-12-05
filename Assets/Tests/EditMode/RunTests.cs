@@ -8,6 +8,9 @@ namespace Jam.Tests
 {
     public class RunTests
     {
+        [OneTimeSetUp] public void Quick() => Battle.Foresee = false;   // hundreds of whole runs; the look-ahead has its own tests
+        [OneTimeTearDown] public void Back() => Battle.Foresee = true;
+
         // A simple player: gets the king out of check, hits what it can, walks up. Used to see that a whole run works.
         static void Play(Battle b, Random rng, int maxTurns = 40)
         {
@@ -135,8 +138,8 @@ namespace Jam.Tests
         public void WholeRuns_NeverBreak()
         {
             int won = 0, lost = 0, stuck = 0;
-            var lostIn = new int[5];
-            var sum = new int[5]; var n = new int[5];
+            var lostIn = new int[Run.LastHall + 1];
+            var sum = new int[Run.LastHall + 1]; var n = new int[Run.LastHall + 1];
             for (int seed = 0; seed < 200; seed++)
             {
                 var (run, turns) = PlayRun(seed);
@@ -177,6 +180,50 @@ namespace Jam.Tests
             run.OpenDoor(0);
             Assert.AreEqual(Reward.Gold, run.HallReward);
             Assert.AreEqual(2, run.Hall);
+        }
+
+        [Test]
+        public void Decline_GivesGold_AndNothingIsLearned()
+        {
+            var run = new Run(1);
+            Assert.IsTrue(run.Decline());
+            Assert.AreEqual(Run.StartGold + Run.DeclineGold, run.Gold);
+            Assert.AreEqual(0, run.Offers.Count);
+            CollectionAssert.IsEmpty(run.Learned, "the Queen won't have it either");
+        }
+
+        [Test]
+        public void SkullDoor_MoreEnemies_TwiceTheReward()
+        {
+            for (int seed = 0; seed < 20; seed++)
+            {
+                var run = new Run(seed);
+                run.Choose(run.Offers[0]);
+                Win(run.Enter(new Grid(8, 8)));
+                run.Finish();
+                run.LeaveSpoils();
+                Assert.That(run.SkullDoor, Is.InRange(0, 2));
+                run.OpenDoor(run.SkullDoor);
+                Assert.IsTrue(run.Skull);
+                int with = Enumerable.Range(0, 30).Sum(_ => run.Muster(2).Count(k => k != Kind.Incubator));
+                Assert.Greater(with, 30 * 3, "four points or more a hall: more than three helpers on average");
+                if (run.HallReward == Reward.Gold)
+                {
+                    int before = run.Gold;
+                    Win(run.Enter(new Grid(8, 8)));
+                    run.Finish();
+                    Assert.AreEqual(before + Run.WinGold + 2 * Run.DoorGold, run.Gold);
+                }
+                if (run.HallReward == Reward.Ability)
+                {
+                    Win(run.Enter(new Grid(8, 8)));
+                    run.Finish();
+                    Assert.IsTrue(run.Choose(run.Offers[0]));
+                    Assert.Greater(run.Offers.Count, 0, "a second one to choose");
+                    Assert.IsTrue(run.Choose(run.Offers[0]));
+                    Assert.AreEqual(0, run.Offers.Count);
+                }
+            }
         }
 
         static void Win(Battle b)
@@ -279,6 +326,7 @@ namespace Jam.Tests
                 for (int seed = 0; seed < 20 && !used; seed++)
                 {
                     var b = new Battle(new Grid(8, 8), seed) { QueenMoves = new List<Ability> { a } };
+                    if (a == Ability.Sacrifice) b.DiceMin = b.DiceMax = 2 + seed % 2;   // she gives one of hers only to pay for a blow she can't afford
                     b.Add(Side.Player, Kind.King, new Cell(7, 0));
                     b.Add(Side.Player, Kind.Rook, new Cell(2, 4));
                     b.Add(Side.Player, Kind.Knight, new Cell(4, 5));

@@ -30,6 +30,11 @@ namespace Jam.Core
         public bool InBounds(Cell c) => c.X >= 0 && c.Y >= 0 && c.X < Width && c.Y < Height;
         public void Block(Cell c) => blocked.Add(c);
         public bool IsBlocked(Cell c) => blocked.Contains(c);
+        // A chasm or a slime pool: nobody walks there, but shots and sight pass over it.
+        readonly HashSet<Cell> holes = new();
+        public void Hole(Cell c) { blocked.Add(c); holes.Add(c); }
+        public bool IsHole(Cell c) => holes.Contains(c);
+        public bool StopsSight(Cell c) => blocked.Contains(c) && !holes.Contains(c);
         public void SetLevel(Cell c, int level) => levels[c] = level;
         public int Level(Cell c) => levels.TryGetValue(c, out var l) ? l : 0;
         public void SetStair(Cell c) => stairs.Add(c);

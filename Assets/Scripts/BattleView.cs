@@ -28,7 +28,7 @@ namespace Jam
         public Unit Watched { get; private set; }   // an enemy whose reach is shown
         public bool Busy { get; private set; }
         public static float Speed = 1f;    // tests play faster
-        public static float AutoEnd = 4f;  // seconds until a turn with no points left ends by itself
+        public static float AutoEnd = 2f;  // seconds until a turn with no points left ends by itself
         float idle;
         bool picked;   // a figure was picked after the points had run out, not left picked by its last move
         public Func<bool> Paused = () => false;   // a menu is open over the fight
@@ -63,6 +63,7 @@ namespace Jam
             v.RefreshLight();
             foreach (var u in battle.Units) v.Place(u);
             v.Hud = Hud.Create(v.transform, v, title, run);
+            v.run = run;
             v.played = battle.Log.Count;
             v.Refresh();
             return v;
@@ -105,13 +106,28 @@ namespace Jam
             Busy = true;
             Select(null);
             Hud.ShowDeploy(false);
+            if (Battle.Units.FirstOrDefault(u => u.Kind == Kind.Queen && u.Alive) is { } queen && Fig(queen.Id) is { } qf)
+            {   // she is shown before the vane: the whole run led here
+                float zoomWas = Rig.ZoomLevel;
+                Rig.Focus(qf.transform.position);
+                Rig.Zoom(zoomWas * 0.7f);
+                Sfx.Play("queen");
+                Fx.Wave(qf.transform.position + Vector3.up * 0.1f, Palette.Hex("#9CFF8A"), 1.6f, 36);
+                Fx.Rising(qf.transform.position, Palette.Hex("#9CFF8A"), 24, 0.5f, 3f, 1.6f, 0.14f);
+                Hud.Title("Падшая герцогиня", "Она во власти Лича. Победи — и освободи её", Palette.Hex("#9CFF8A"), 3f);
+                yield return Wait(2.8f);
+                Rig.Zoom(zoomWas);
+                LookHome();
+                yield return Wait(0.6f);
+            }
             bool mine = Battle.Random.Next(2) == 0;
             var at = Level.BoardToWorld(Battle.King.Cell) + new Vector3(0f, 0f, 2.6f);
             var post = Level.Put("VanePost", at);
             var arrow = Level.Put("VaneArrow", at + Vector3.up * 1.25f);
             foreach (var go in new[] { post, arrow }) if (go != null) go.transform.localScale *= 2f;
             if (arrow != null) arrow.transform.position = at + Vector3.up * 2.34f;
-            Hud.Banner("Флюгер решает, кто ходит первым", Ui.Cream, 2.4f);
+            Hud.Banner("Магический флюгер решает, кто ходит первым", Ui.Cream, 2.4f);
+            SecretWords.Stamp("Флюгер");
             var rest = arrow != null ? arrow.transform.rotation : Quaternion.identity;
             float end = 360f * 4f + (mine ? 0f : 180f);   // it lies pointing at the player
             float seconds = 2.4f / Speed, tick = 0f;
@@ -160,6 +176,12 @@ namespace Jam
                 if (Aiming == a) { Do(() => Battle.TryAbility(Selected, a, Selected.Cell)); return; }
             }
             Aiming = Aiming == a ? null : a;
+            if (Aiming == Ability.Heal && Rig != null)
+            {   // whom to heal: the whole squad in sight
+                var squad = Battle.Alive(Side.Player).Select(u => Level.BoardToWorld(u.Cell)).ToList();
+                Rig.Focus((squad.Aggregate(Vector3.zero, (s, p) => s + p)) / squad.Count);
+                Rig.Zoom(TableCamera.MaxZoom);
+            }
             Refresh();
         }
 
@@ -177,6 +199,13 @@ namespace Jam
         {
             if (Busy || !Battle.CanCastle()) return;
             Do(() => Battle.TryCastle());
+        }
+
+        public void Reroll()
+        {
+            if (Busy || !Battle.CanReroll) return;
+            Sfx.Play("click");
+            Do(() => Battle.Reroll());
         }
 
         public void EndTurn()
@@ -253,11 +282,18 @@ namespace Jam
         }
 
         // Their blows land; meanwhile the Lich's mind thinks; then they move as it says (or as they think best themselves).
+        int turnLog, guessShown = -1;   // where this player turn begins in the log; the turn whose guess was announced
+        LichVoice voice;
+        Run run;          // the hall's number for the Lich's stories (none in some tests)
+        int playerFrom;   // where the player's last turn begins in the log
+
         IEnumerator EnemyTurn()
         {
             Busy = true;
             int from = Battle.Log.Count;
+            string expected = Battle.Foreseen;   // what the Lich foresaw for the turn just played
             bool goes = Battle.EnemyStrikes();
+            LichMind.Hall = run?.Hall ?? 1;
             var ask = goes ? LichMind.Ask(this, Battle) : null;
             yield return Playback();
             if (goes)
@@ -270,16 +306,18 @@ namespace Jam
                         yield return null;
                     }
                     if (!ask.Done) LichMind.TooLate(ask);
-                    if (ask.Line.Length > 0) { Hud.Banner("Лич: «" + ask.Line + "»", Palette.Hex("#8FE08A"), 2.6f); yield return Wait(1.6f); }
+                    if (ask.Line.Length > 0) { Hud.Banner(Who + ask.Line + "»", Palette.Hex("#8FE08A"), 2.6f); yield return Wait(1.6f); }
                 }
                 Battle.EnemyMoves(ask != null && ask.Done ? ask.Orders : null);
                 yield return Playback();
                 if (ask == null || ask.Line.Length == 0)
                 {
-                    string line = LichMind.Canned(Battle, from);
-                    if (line.Length > 0 && Battle.Phase == Phase.Player && !Battle.Check) Hud.Banner("Лич: «" + line + "»", Palette.Hex("#8FE08A"), 2.6f);
+                    voice ??= new LichVoice(Battle.Turn * 31 + (run?.Hall ?? 1));
+                    string line = voice.Next(Battle, run?.Hall ?? 1, playerFrom, from, expected);
+                    if (line.Length > 0 && Battle.Phase == Phase.Player && !Battle.Check) Hud.Banner(Who + line + "»", Palette.Hex("#8FE08A"), 3.2f);
                 }
             }
+            playerFrom = turnLog = Battle.Log.Count;
             Finished();
         }
 
@@ -329,7 +367,7 @@ namespace Jam
                 {
                     if (a == Ability.Explosion) zone = Battle.Cells().Where(c => c.Distance(h) <= Battle.BlastRadius && !Battle.Board.IsBlocked(c));
                     if (a == Ability.Trample) zone = Battle.Alive(Side.Enemy).Where(e => e.Cell.Near(h) == 1).Select(e => e.Cell);
-                    if (a == Ability.Ricochet) zone = Battle.BounceChain(Battle.At(h), Battle.RicochetBounces, Side.Enemy).Select(u => u.Cell);
+                    if (a == Ability.Ricochet) zone = Battle.RicochetChain(h).Select(u => u.Cell);
                 }
             }
             else if (mine && Selected != null)
@@ -374,6 +412,16 @@ namespace Jam
             foreach (var u in Battle.Units.Where(u => u.Alive && u.LinkTurns > 0 && u.LinkId > u.Id))   // the kiznaiver's thread
                 if (Battle.Get(u.LinkId) is { Alive: true } p) lines.Add((Level.BoardToWorld(u.Cell) + Vector3.up * 0.5f, Level.BoardToWorld(p.Cell) + Vector3.up * 0.5f, Palette.Hex("#FF7AD0")));
             Overlay.Set("danger", danger.ToList(), Glow.Danger);
+            // the Lich's guess at this turn's first move, until the player makes one
+            if (Battle.Phase == Phase.Player && Battle.ForeseenTurn == Battle.Turn && Battle.ForeseenMove is { } guess && !Battle.Log.Skip(turnLog).Any(x => Battle.Get(x.Unit) is { Born: Side.Player } && x.Type is Ev.Move or Ev.Attack or Ev.Shot or Ev.Say)
+                && Fig(guess.who) is { } gf && Battle.Get(guess.who) is { Alive: true })
+            {
+                lines.Add((gf.transform.position + Vector3.up * 0.9f, At(guess.at) + Vector3.up * 0.15f, new Color(0.55f, 1f, 0.5f, 0.85f)));
+                if (guessShown != Battle.Turn) { guessShown = Battle.Turn; Float(gf, "Лич ждёт этого", new Color(0.55f, 1f, 0.5f), 26); SecretWords.Stamp("Алгоритм"); }   // his foresight: the spell that reads the player
+            }
+            var queen = Battle.Alive(Side.Enemy).FirstOrDefault(u => u.Kind == Kind.Queen);
+            Overlay.Set("aura", queen != null ? Battle.Cells().Where(c => Battle.InAura(queen, c) && !Battle.Board.IsBlocked(c)).ToList() : new List<Cell>(), Glow.Dead);
+            Overlay.Set("graves", Battle.Alive(Side.Enemy).Any(u => u.Kind == Kind.Necromancer) ? Battle.Graves.ToList() : new List<Cell>(), Glow.Dead);
             Overlay.Set("check", checkers.Count > 0 ? new[] { Battle.King.Cell } : new Cell[0], Glow.Check);
             Overlay.Lines(lines);
         }
@@ -411,14 +459,17 @@ namespace Jam
                         Sfx.Play("step");
                         float far = Vector3.Distance(f.transform.position, At(e.To));
                         var walk = e.Type == Ev.Move && Battle.Get(e.Unit) is { Born: Side.Enemy } w && w.Kind != Kind.Queen ? Battle.Board.Path(e.From, e.To, _ => false) : null;
-                        if (walk != null && walk.Count > 1)   // round the corners, not through the walls
-                            foreach (var c in walk) yield return f.HopTo(At(c), 0.16f / Speed, 0.25f);
-                        else yield return f.HopTo(At(e.To), Mathf.Clamp(far * 0.09f, 0.2f, 0.5f) / Speed, e.Type == Ev.Push ? 0.1f : f.Kind == Kind.Knight ? 1.3f : Figurine.HopHeight);
+                        if (e.Type == Ev.Push) yield return f.HopTo(At(e.To), 0.2f / Speed, 0.1f);
+                        else if (f.Kind == Kind.Knight && walk == null) yield return f.HopTo(At(e.To), Mathf.Clamp(far * 0.12f, 0.3f, 0.5f) / Speed, 1.1f);   // the knight leaps
+                        else yield return f.Glide((walk != null && walk.Count > 1 ? walk : new List<Cell> { e.To }).Select(At).ToList(), 3.4f * Speed);   // round the corners, not through the walls
+                        if (e.Type == Ev.Move) { Fx.Dust(At(e.To), new Color(0.55f, 0.48f, 0.42f, 0.6f), 5, 0.28f, 0.32f, 0.55f); Sfx.Play("land", 0.8f); }   // set down: a thud and a puff
                         Recolour(e.Unit, e.To);
                         break;
                     case Ev.Swap:
                         Say(e.Unit, e.Text, Ui.Blue);
                         Sfx.Play("step");
+                        Fx.Flash(At(e.From) + Vector3.up * 0.6f, Palette.Hex("#C090FF"), 1.2f, 0.3f);
+                        Fx.Flash(At(e.To) + Vector3.up * 0.6f, Palette.Hex("#C090FF"), 1.2f, 0.3f);
                         var g = Fig(e.Other);
                         if (g != null) StartCoroutine(g.HopTo(At(e.From), 0.5f / Speed, 1f));
                         if (f != null) yield return f.HopTo(At(e.To), 0.5f / Speed, 1.6f);
@@ -427,69 +478,122 @@ namespace Jam
                         break;
                     case Ev.Attack:
                         if (f != null) yield return f.Lunge(At(e.To), 0.3f / Speed);
+                        var hitter = Battle.Get(e.Unit);
+                        if (hitter?.Kind == Kind.Rook) Fx.Slam(At(e.To), Tint(hitter));
+                        else yield return Fx.Slash(At(e.From), At(e.To), Tint(hitter));
                         break;
                     case Ev.Shot:
                     case Ev.Bounce:
+                        if (e.Type == Ev.Bounce) SecretWords.Stamp("Рикошет");
                         Sfx.Play(e.Type == Ev.Shot ? "shot" : "bounce");
-                        yield return Fx.Bolt(e.Type == Ev.Shot ? Chest(e.Unit, e.From) : At(e.From) + Vector3.up * 0.6f, At(e.To) + Vector3.up * 0.6f, BoltColour(e.Unit), 14f * Speed);
+                        var shotFrom = e.Type == Ev.Shot ? Chest(e.Unit, e.From) : At(e.From) + Vector3.up * 0.6f;
+                        if (Battle.Get(e.Unit) is { Kind: Kind.Archer }) yield return Fx.Arrow(shotFrom, At(e.To) + Vector3.up * 0.6f, Palette.Hex("#E8D2B0"), 20f * Speed);
+                        else yield return Fx.Orb(shotFrom, At(e.To) + Vector3.up * 0.6f, BoltColour(e.Unit), 14f * Speed);
                         break;
                     case Ev.Blast:
+                        Overlay.Set("blast", e.Cells.ToList(), Glow.Danger);   // the area burns red a moment: seen, but no time to run
+                        Sfx.Play("check", 0.5f);
+                        yield return Wait(0.45f);
+                        Overlay.Clear("blast");
                         Sfx.Play("blast", e.Cells.Length > 9 ? 1f : 0.5f);
-                        yield return Fx.Blast(At(e.To) + Vector3.up * 0.3f, e.Cells.Length > 9 ? 2.4f : 1.3f, Palette.Hex("#FF8A3C"), Rig);
+                        var blaster = Battle.Get(e.Unit);
+                        if (blaster?.Kind == Kind.Mage) yield return Fx.Curse(e.Cells.Select(c => At(c)).ToArray(), At(e.To), Palette.Hex("#B070FF"));
+                        else if (e.Cells.Length > 9 || e.Text.Length > 0) yield return Fx.Explosion(At(e.To) + Vector3.up * 0.3f, 2.4f, Palette.Hex("#FF8A3C"), Rig);
+                        else yield return Fx.Stomp(At(e.To), Tint(blaster), Rig);
                         break;
                     case Ev.Hit:
                         if (f == null) break;
                         f.ShownHp = e.Hp;
-                        Sfx.Play("hit");
-                        Float(f, "-" + e.Amount, Ui.Red, 46);
-                        Fx.Sparks(f.transform.position + Vector3.up * 0.6f, Palette.Hex("#FFB070"), 8);
-                        yield return f.Shake(0.22f / Speed);
+                        bool kill = e.Hp <= 0;
+                        if (Battle.Get(e.Unit) is { Kind: Kind.Queen } q && e.Hp > 0 && e.Hp <= q.MaxHp / 2 && e.Hp + e.Amount > q.MaxHp / 2)
+                        {   // her fury: only for the eyes
+                            Hud.Title("Ярость Лича", "Половина её сил потеряна", Palette.Hex("#9CFF8A"), 2f);
+                            Sfx.Play("queen");
+                            Fx.Wave(f.transform.position + Vector3.up * 0.1f, Palette.Hex("#9CFF8A"), 1.8f, 40);
+                            Fx.Shake(Rig, 0.4f, 0.14f);
+                        }
+                        Sfx.Play("hit", kill ? 1f : 0.85f);
+                        Float(f, "-" + e.Amount, kill ? Ui.Gold : Ui.Red, Mathf.Min(86, 44 + e.Amount * 3));
+                        var chest = f.transform.position + Vector3.up * 0.6f;
+                        Fx.Flash(chest, Palette.Hex("#FFE2B8"), kill ? 1.3f : 0.8f, 0.16f);
+                        Fx.Embers(chest, Palette.Hex("#FFB070"), kill ? 22 : 10, kill ? 3.6f : 2.6f, 0.08f, 0.5f);
+                        Fx.Shake(Rig, kill ? 0.32f : 0.14f, kill ? 0.16f : 0.04f + e.Amount * 0.006f);
+                        Slow(kill ? 0.55f : 0.06f + e.Amount * 0.004f, kill ? 0.28f : 0.03f);   // a blow stops the world for a blink, a kill slows it
+                        yield return f.Recoil(Fig(e.Other) is { } by ? by.transform.position : f.transform.position + f.transform.forward, 0.3f / Speed, kill ? 0.42f : 0.18f + e.Amount * 0.012f);
                         break;
                     case Ev.Heal:
                         if (f == null) break;
                         f.ShownHp = e.Hp;
                         Sfx.Play("heal");
                         Float(f, "+" + e.Amount, Ui.Green, 44);
-                        Fx.Sparks(f.transform.position + Vector3.up * 0.5f, Ui.Green, 10, 1.6f);
+                        Fx.Mend(f.transform.position, Palette.Hex("#A6F08A"));
                         yield return Wait(0.3f);
                         break;
                     case Ev.Die:
                         if (f == null) break;
                         Sfx.Play("die");
+                        var soul = Battle.Get(e.Unit) is { Born: Side.Enemy } ? Palette.Hex("#8FE08A") : Palette.Hex("#FFE6B0");
+                        Fx.Fall(f.transform.position, soul);
+                        Fx.Wave(f.transform.position + Vector3.up * 0.1f, soul, 1.1f, 28);
+                        Fx.Rising(f.transform.position, soul, 16, 0.35f, 2.2f, 1.1f, 0.12f);
+                        bool ours = Battle.Get(e.Unit) is { Born: Side.Player };
+                        if (ours)
+                        {   // one word on the fall, at once; the turn's own line after it keeps quiet
+                            voice ??= new LichVoice(Battle.Turn * 31 + (run?.Hall ?? 1));
+                            string said = voice.OnFall(Battle.Get(e.Unit).Def.Name);
+                            if (said != "") Hud.Banner(Who + said + "»", Palette.Hex("#8FE08A"), 1.8f);
+                        }
                         yield return f.Die(0.5f / Speed);
+                        int standing = Figures.Values.Count(x => x != null && !x.Dead && Battle.Get(x.UnitId) is { Born: Side.Player });
+                        if (ours && standing <= 3 && standing > 0 && !lastStand && Battle.Phase is not (Phase.Lost or Phase.Won))
+                        {
+                            lastStand = true;
+                            yield return Wait(0.6f);
+                            Hud.Title("Последний рубеж", "В строю " + standing + (standing == 1 ? " фигура" : " фигуры"), Ui.Red, 2.2f);
+                            Sfx.Play("stand");
+                            Fx.Shake(Rig, 0.35f, 0.1f);
+                            yield return Wait(1f);
+                        }
                         if (Battle.Relics.ContainsKey(e.To)) RefreshRelics();
                         break;
                     case Ev.Revive:
                         if (f == null) break;
+                        f.transform.position = At(e.To);   // it rises where it fell, or beside it
                         f.ShownHp = e.Hp;
                         Sfx.Play("heal");
                         Float(f, e.Text, Ui.Gold, 36);
-                        Fx.Sparks(f.transform.position + Vector3.up * 0.5f, Ui.Gold, 18);
+                        Fx.Mend(f.transform.position, Ui.Gold);
                         yield return f.Appear();
                         break;
                     case Ev.Spawn:
                         var born = Battle.Get(e.Unit);
                         if (born == null) break;
+                        if (Battle.Get(e.Other) is { Kind: Kind.Incubator }) SecretWords.Stamp("Инкубатор");
                         Sfx.Play("spawn");
                         var nf = Place(born);
                         nf.ShownHp = e.Hp;
                         nf.transform.position = At(e.To);
+                        Fx.Dust(At(e.To), new Color(0.3f, 0.55f, 0.25f, 0.7f), 5, 0.3f, 0.45f, 0.8f);
+                        Fx.Rising(At(e.To), Palette.Hex("#8FE08A"), 8, 0.3f, 1.2f, 0.8f, 0.09f);
                         yield return nf.Appear();
                         break;
                     case Ev.Transform:
                         if (f == null) break;
+                        SecretWords.Stamp("Наследник");
                         Sfx.Play("win");
                         RefreshRelics();
                         f.Body(Level, Battle.Get(e.Unit));
                         f.SetColour(Battle.IsWhite(e.To));
                         f.ShownHp = e.Hp;
-                        Fx.Sparks(f.transform.position + Vector3.up * 0.6f, Ui.Gold, 24, 3.2f);
+                        Fx.Rising(f.transform.position, Ui.Gold, 24, 0.4f, 2.6f, 1.2f, 0.12f);
+                        Fx.Wave(f.transform.position, Ui.Gold, 0.9f, 18);
                         Hud.Banner(e.Text, Ui.Gold, 1.4f);
                         yield return f.Appear();
                         break;
                     case Ev.Status:
                         Sfx.Play("status", 0.6f);
                         Say(e.Unit, e.Text, Ui.Blue);
+                        if (f != null) Spell(f, e.Text);
                         yield return Wait(0.18f);
                         break;
                     case Ev.Item:
@@ -499,7 +603,7 @@ namespace Jam
                             var on = Battle.Get(e.Unit);
                             if (Fig(e.Other) is { } who && Rig.Away(who.transform.position)) Rig.Focus(who.transform.position);
                             Hud.ShowItem((ItemId)e.Amount, user.Def.Name + " применяет", on == null || on == user ? "На себя" : "На кого: " + on.Def.Name, 2.4f);
-                            if (Fig(e.Other) is { } uf) Fx.Sparks(uf.transform.position + Vector3.up * 0.7f, Ui.Red, 16, 2.2f);
+                            if (Fig(e.Other) is { } uf) { Fx.Wave(uf.transform.position, Ui.Red, 0.8f, 16); Fx.Rising(uf.transform.position, Ui.Red, 12, 0.3f, 1.6f, 0.9f); }
                             yield return Wait(2f);
                             break;
                         }
@@ -513,17 +617,32 @@ namespace Jam
                         RefreshLight();
                         yield return Wait(0.8f);
                         break;
+                    case Ev.Roll:
+                        yield return Fx.Die(Cam, e.Text == "Кубик", e.Amount, Speed);
+                        break;
                     case Ev.EnemyAp:
                         Hud.EnemyAp(e.Amount);
                         break;
                     case Ev.Ap:
                         Say(e.Unit, e.Text, Ui.Gold);
+                        Fx.Rising(At(e.To), Ui.Gold, 18, 0.3f, 2.4f, 1.1f, 0.11f);
                         Sfx.Play("coin");
                         Hud.RefreshTop();
                         yield return Wait(0.25f);
                         break;
                     case Ev.Say:
-                        if (e.Text.StartsWith("Лич") || e.Text.StartsWith("Маршал") || e.Text.StartsWith("Трофей")) { Hud.Banner(e.Text, Palette.Hex("#8FE08A"), 1.5f); yield return Wait(0.7f); }
+                        if (e.Text == "Жертва" && Battle.Get(e.Unit) is { Born: Side.Player }) SecretWords.Stamp("Жертва");
+                        if (Battle.Get(e.Unit) is { Born: Side.Player } && Defs.Abilities.FirstOrDefault(d => d.Value.Name == e.Text).Key is var used && Defs.Abilities[used].Name == e.Text && !Defs.Abilities[used].Innate) Hud.Recorded(used);
+                        if ((e.Text.StartsWith("Герцогиня: ") || e.Text.StartsWith("Архилич: ")) && e.Amount > 0)   // one of the player's own abilities
+                        {
+                            var learnt = (Ability)(e.Amount - 1);
+                            Sfx.Play("status");
+                            Hud.ShowLearned(learnt, 2.2f);
+                            if (f != null) { Fx.Wave(f.transform.position, Ui.Red, 0.9f, 18); Fx.Rising(f.transform.position, Ui.Red, 14, 0.3f, 1.8f, 1f); }
+                            yield return Wait(1.6f);
+                            break;
+                        }
+                        if (e.Text.StartsWith("Лич") || e.Text.StartsWith("Архилич") || e.Text.StartsWith("Трофей")) { Hud.Banner(e.Text, Palette.Hex("#8FE08A"), 1.5f); yield return Wait(0.7f); }
                         else Say(e.Unit, e.Text, Ui.Cream);
                         break;
                     case Ev.Miss:
@@ -531,8 +650,16 @@ namespace Jam
                         break;
                     case Ev.Lose:
                         Sfx.Play("lose");
-                        Hud.Banner(e.Text, Ui.Red, 2f);
-                        yield return Wait(1f);
+                        var mate = Battle.Log.LastOrDefault(x => x.Type == Ev.Hit && Battle.Get(x.Unit) is { Kind: Kind.King });
+                        if (mate != null && Battle.Get(mate.Other) is { } killer && Fig(killer.Id) is { } kf)
+                        {   // the last frame: who took the duke
+                            Rig.Focus(kf.transform.position);
+                            Rig.Zoom(Mathf.Max(TableCamera.MinZoom, Rig.ZoomLevel * 0.7f));
+                            Fx.Flash(kf.transform.position + Vector3.up, Ui.Red, 1.4f, 0.5f);
+                            Hud.Title("Герцог пал", "Последний удар: " + killer.Def.Name, Ui.Red, 2.6f);
+                            yield return Wait(2f);
+                        }
+                        else { Hud.Banner(e.Text, Ui.Red, 2f); yield return Wait(1f); }
                         break;
                     case Ev.Win:
                         Sfx.Play("win");
@@ -549,13 +676,38 @@ namespace Jam
             if (Battle.Phase == Phase.Player && Battle.Check && enemyCheck != Battle.Turn)
             {
                 enemyCheck = Battle.Turn;
-                Hud.Banner("ШАХ!", Ui.Red, 1.4f);
+                checkShown = true;
+                Hud.Banner("ШАХ! Спаси Герцога", Ui.Red, 1.8f);
                 Sfx.Play("check");
+                if (Fig(Battle.King.Id) is { } kf)
+                {
+                    Rig.Focus(kf.transform.position);
+                    Fx.Wave(kf.transform.position + Vector3.up * 0.1f, Ui.Red, 1.3f, 30);
+                    Fx.Shake(Rig, 0.25f, 0.08f);
+                }
             }
             Busy = true;   // the caller lets go
         }
 
+        // Who speaks: the Lich, or in the hidden hall the Algorithm (a mind without a voice: its words are only written)
+        string Who => "Архилич: «";   // the only one who speaks in the dungeon
         int enemyCheck = -1;
+        bool checkShown, lastStand;   // the check is on the screen; the squad is down to three
+        float beat;
+
+        // While the king is in check his heart is heard; the moment he is out of it, the room breathes again. The music
+        // grows with the danger: a check, three figures left, the Queen.
+        void Alarm()
+        {
+            bool mine = Battle.Phase == Phase.Player;
+            if (checkShown && mine && !Busy && !Battle.Check) { checkShown = false; Hud.Banner("Шах снят", Ui.Gold, 1.2f); Sfx.Play("heal"); }
+            if (!mine) checkShown = false;
+            if (checkShown && Time.unscaledTime > beat) { beat = Time.unscaledTime + 0.9f; Sfx.Play("heart"); }
+            int left = Figures.Values.Count(f => f != null && !f.Dead && Battle.Get(f.UnitId) is { Born: Side.Player });
+            Sfx.Danger = Battle.Phase is Phase.Won or Phase.Lost ? 0f
+                : Mathf.Max(checkShown ? 1f : 0f, left <= 3 ? 0.75f : 0f, Battle.Units.Any(u => u.Kind == Kind.Queen && u.Alive) ? 0.5f : 0f);
+            Hud.Alarm(checkShown);
+        }
 
         Color BoltColour(int unit)
         {
@@ -567,6 +719,36 @@ namespace Jam
         {
             var u = Battle.Get(id);
             if (u != null && (u.Born == Side.Player || u.Kind == Kind.Queen) && Fig(id) is { } f) f.SetColour(Battle.IsWhite(c));
+        }
+
+        // Each side and kind has its colour: ours warm gold, the bishop's magic blue; the enemies' ember red, the Queen's green.
+        Color Tint(Unit u) => u == null ? Ui.Gold : u.Kind switch
+        {
+            Kind.Bishop => Palette.Hex("#8FD8FF"),
+            Kind.Queen or Kind.Necromancer => Palette.Hex("#7CFF8A"),
+            Kind.Mage => Palette.Hex("#B070FF"),
+            Kind.Slime or Kind.SmallSlime => Palette.Hex("#9CE05A"),
+            _ => u.Born == Side.Player ? Palette.Hex("#FFC46A") : Palette.Hex("#FF6A4A"),
+        };
+
+        // A spell or a state taking hold of a figure, by its name.
+        void Spell(Figurine f, string what)
+        {
+            var at = f.transform.position;
+            switch (what)
+            {
+                case "Оглушён": StartCoroutine(Fx.Circle(f.transform, f.Head + Vector3.up * 0.15f, Palette.Hex("#FFE08A"))); break;
+                case "Подчинён": StartCoroutine(Fx.Circle(f.transform, f.Head + Vector3.up * 0.15f, Palette.Hex("#C090FF"), 1.1f)); Fx.Wave(at, Palette.Hex("#C090FF"), 0.8f, 16); break;
+                case "Агро": Fx.Wave(at, Ui.Red, 0.7f, 14); break;
+                case "Спрятан": Fx.Dust(at, Fx.SmokeColour, 8, 0.35f, 0.7f, 1f); break;
+                case "Острые углы": Fx.Embers(at + Vector3.up * 0.6f, Ui.Red, 12, 2.4f, 0.07f, 0.5f); break;
+                case "Связаны": Fx.Rising(at, Palette.Hex("#FF7AD0"), 10, 0.3f, 1.2f, 0.8f); break;
+                case "Реинкарнация": Fx.Rising(at, Ui.Gold, 10, 0.3f, 1.4f, 0.9f); break;
+                case "Кандалы": Fx.Dust(at, Fx.DustColour, 4, 0.25f, 0.35f, 0.6f); Fx.Embers(at + Vector3.up * 0.3f, Palette.Hex("#C8C0B8"), 8, 1.6f, 0.06f, 0.4f); break;
+                default:
+                    if (what.StartsWith("+")) Fx.Rising(at, Ui.Gold, 10, 0.3f, 1.4f, 0.8f);   // more damage, free moves
+                    break;
+            }
         }
 
         void Rebuild()
@@ -602,9 +784,25 @@ namespace Jam
 
         Cell? hover;
 
+        // ---- the weight of a blow: the world slows (timeScale) for a moment, then comes back by itself
+        float slowTill, slowScale = 1f;
+
+        void Slow(float seconds, float scale)
+        {
+            if (Speed > 2f) return;   // the tests play fast
+            if (Time.unscaledTime >= slowTill) slowScale = 1f;
+            slowTill = Mathf.Max(slowTill, Time.unscaledTime + seconds);
+            slowScale = Mathf.Min(slowScale, scale);
+        }
+
+        void OnDisable() { Time.timeScale = 1f; Sfx.Danger = 0f; }
+
         void Update()
         {
+            Time.timeScale = Time.unscaledTime < slowTill ? slowScale : 1f;
+            Alarm();
             if (!Busy) foreach (var u in Battle.Units) if (Fig(u.Id) is { } f && !f.Dead) f.Pose(u);   // not before it has been played
+            foreach (var f in Figures.Values) if (f != null) f.Picked = !Busy && Selected != null && f.UnitId == Selected.Id;
             CountDown();
             var mouse = Mouse.current;
             if (mouse == null || Hud.Blocking || Paused()) return;
@@ -629,6 +827,7 @@ namespace Jam
             if (keys == null || Busy) return;
             if (keys.escapeKey.wasPressedThisFrame) { if (Selected != null || Watched != null || Holding != null) Select(null); else AskMenu(); }
             if (keys.jKey.wasPressedThisFrame) Hud.ToggleJournal();
+            if (keys.xKey.wasPressedThisFrame) { Speed = Speed > 1.5f ? 1f : 2f; Hud.Banner(Speed > 1.5f ? "Скорость ×2" : "Скорость ×1", Ui.Cream, 1f); }   // the enemies' turn, quicker
             if (keys.spaceKey.wasPressedThisFrame) { if (Battle.Phase == Phase.Deploy) Ready(); else EndTurn(); }
             int key = keys.digit1Key.wasPressedThisFrame ? 0 : keys.digit2Key.wasPressedThisFrame ? 1 : keys.digit3Key.wasPressedThisFrame ? 2 : -1;
             if (key >= 0 && Selected != null && key < Battle.AbilitiesOf(Selected).Count()) Aim(Battle.AbilitiesOf(Selected).ElementAt(key));

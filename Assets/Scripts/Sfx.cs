@@ -11,7 +11,7 @@ namespace Jam
         static AudioSource source, dry;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Fresh() { ambience = false; quietTill = 0f; source = dry = null; recorded.Clear(); last.Clear(); }
+        static void Fresh() { ambience = false; quietTill = 0f; Danger = 0f; source = dry = voice = null; recorded.Clear(); last.Clear(); }
         static readonly Dictionary<string, AudioClip> clips = new();
         const int Rate = 44100;
 
@@ -58,6 +58,35 @@ namespace Jam
         // how loud each one is in the mix: often-heard ones quiet, rare ones loud
         static float Gain(string name) => name switch { "step" => 0.45f, "click" => 0.18f, "vane" => 0.35f, "wind" => 0.55f, "check" => 0.8f, "blast" => 0.95f, "dark" => 0.7f, "rocks" => 0.30f, "chain" => 0.26f, "whisper" => 0.20f, "drip" => 0.22f, "creak" => 0.30f, _ => 0.65f };
 
+        // The Lich's recorded lines (Resources/Voice/v<hash>, Tools/voice.py makes them), found by the line's own words; a line
+        // with no recording stays silent. A new line cuts the one before. Returns how long it speaks (0: silent).
+        static AudioSource voice;
+        public static float Voice(string line)
+        {
+            if (!Application.isPlaying || string.IsNullOrWhiteSpace(line)) return 0f;
+            var clip = Resources.Load<AudioClip>("Voice/" + VoiceKey(line));
+            if (clip == null) return 0f;
+            if (voice == null)
+            {
+                var go = new GameObject("Voice");
+                Object.DontDestroyOnLoad(go);
+                voice = go.AddComponent<AudioSource>();
+                go.AddComponent<AudioReverbFilter>().reverbPreset = AudioReverbPreset.Cave;   // he speaks from the dark of the dungeon itself
+            }
+            voice.Stop();
+            voice.PlayOneShot(clip, Settings.Effects);
+            quietTill = Time.unscaledTime + clip.length;   // the music steps back while he speaks
+            return clip.length;
+        }
+
+        // FNV-1a of the line's UTF-8: the same in Tools/voice.py.
+        public static string VoiceKey(string line)
+        {
+            uint h = 2166136261;
+            foreach (byte b in System.Text.Encoding.UTF8.GetBytes(line.Trim())) { h ^= b; h *= 16777619; }
+            return "v" + h.ToString("x8");
+        }
+
         static float Mix(string name) => System.Array.IndexOf(Noises, name) >= 0 ? Settings.Ambient : Settings.Effects;
 
         static bool ambience;
@@ -80,7 +109,7 @@ namespace Jam
                 if (name != "MusicLoop") go.AddComponent<Loop>().Gain = gain;
                 a.Play();
                 if (name == "AirLoop") go.AddComponent<DungeonNoises>();
-                if (name == "MusicLoop") go.AddComponent<MusicDuck>();
+                if (name == "MusicLoop") { go.AddComponent<MusicDuck>(); go.AddComponent<DangerLayer>(); }
             }
         }
 
@@ -109,6 +138,29 @@ namespace Jam
         }
 
         const float MusicGain = 0.35f;
+        public static float Danger;   // 0 calm .. 1 the king in check: the drums under the music, set by the fight
+
+        // Low war drums at 110 beats a minute, made from code, as loud as the danger.
+        class DangerLayer : MonoBehaviour
+        {
+            AudioSource a;
+            void Awake()
+            {
+                a = gameObject.AddComponent<AudioSource>();
+                const float beatLen = 60f / 110f;
+                a.clip = Build(beatLen * 4f, (t, k) =>
+                {
+                    int beatNo = (int)(t / beatLen);
+                    float p = t - beatNo * beatLen;
+                    float drum = Mathf.Sin(2f * Mathf.PI * (44f * p + 0.6f * (1f - Mathf.Exp(-p * 30f)))) * Mathf.Exp(-p * 7f);
+                    return drum * (beatNo == 0 ? 1f : 0.65f) + Noise() * 0.12f * Mathf.Exp(-p * 40f);
+                });
+                a.loop = true;
+                a.volume = 0f;
+                a.Play();
+            }
+            void Update() => a.volume = Mathf.MoveTowards(a.volume, Danger * 0.55f * Settings.Music, Time.unscaledDeltaTime * 0.4f);
+        }
         static float quietTill;
 
         // The music steps back while something important sounds.
@@ -116,7 +168,7 @@ namespace Jam
         {
             AudioSource music;
             void Awake() => music = GetComponent<AudioSource>();
-            void Update() => music.volume = Mathf.MoveTowards(music.volume, (Time.unscaledTime < quietTill ? MusicGain * 0.35f : MusicGain) * Settings.Music, Time.unscaledDeltaTime * 0.5f);
+            void Update() => music.volume = Mathf.MoveTowards(music.volume, (Time.unscaledTime < quietTill ? MusicGain * 0.35f : MusicGain * (1f + 0.35f * Danger)) * Settings.Music, Time.unscaledDeltaTime * 0.5f);
         }
 
         static AudioClip Make(string name) => name switch
@@ -139,6 +191,10 @@ namespace Jam
             "win" => Build(1.3f, (t, k) => (Tone(t, 392f) + Tone(t, 494f) * Late(k, 0.15f) + Tone(t, 587f) * Late(k, 0.3f) + Tone(t, 784f) * Late(k, 0.45f)) * 0.28f * Fall(k, 1.6f)),
             "lose" => Build(1.5f, (t, k) => (Tone(t, 220f - 60f * k) + Tone(t, 262f - 70f * k)) * 0.4f * Fall(k, 1.5f)),
             "time" => Build(1f, (t, k) => Tone(t, 1200f - 1000f * k) * 0.35f * Mathf.Sin(k * Mathf.PI)),
+            "land" => Build(0.16f, (t, k) => Noise() * 0.45f * Fall(k, 14f) + Tone(t, 90f - 40f * k) * 0.9f * Fall(k, 9f)),
+            "heart" => Build(0.5f, (t, k) => Tone(t, 52f) * 1.4f * Thump(t, 0f) + Tone(t, 46f) * 1.1f * Thump(t, 0.2f)),   // lub-dub
+            "stand" => Build(1.6f, (t, k) => (Tone(t, 98f) + Tone(t, 147f) * 0.7f + Tone(t, 196f) * 0.4f) * 0.5f * Fall(k, 1.2f) + Noise() * 0.25f * Fall(k, 7f)),
+            "queen" => Build(2.2f, (t, k) => (Tone(t, 73f) + Tone(t, 110f) * 0.6f + Tone(t, 103.8f) * 0.5f) * 0.55f * Mathf.Sin(Mathf.Min(1f, k * 4f) * Mathf.PI * 0.5f) * (1f - k) + Tone(t, 880f - 300f * k) * 0.06f * Fall(k, 2f)),
             _ => Build(0.2f, (t, k) => Tone(t, 330f) * 0.3f * Fall(k, 4f)),
         };
 
@@ -147,6 +203,7 @@ namespace Jam
         static float Tone(float t, float hz) => Mathf.Sin(t * hz * Mathf.PI * 2f);
         static float Fall(float k, float power) => Mathf.Exp(-k * power) * Mathf.Min(1f, k * 60f) * (1f - k);
         static float Late(float k, float from) => k < from ? 0f : 1f;
+        static float Thump(float t, float at) => t < at ? 0f : Mathf.Exp(-(t - at) * 22f) * Mathf.Min(1f, (t - at) * 400f);
 
         static AudioClip Build(float seconds, System.Func<float, float, float> f)
         {

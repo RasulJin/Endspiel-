@@ -13,6 +13,8 @@ Shader "AshenGambit/AshenLit"
         _ShadeColor ("Shade Colour", Color) = (0.290, 0.208, 0.314, 1)
         _BandSoftness ("Band Softness", Range(0.001, 0.2)) = 0.015
         _LightTint ("Light Colour Mix", Range(0, 1)) = 0.3
+        _DeepLevel ("Deep Shade Brightness", Range(0, 1)) = 0.3
+        _ShadeWash ("Shade Colour Wash in Deep Shade", Range(0, 1)) = 0.55
         _HatchScale ("Hatch Lines per Metre", Float) = 12
         _HatchStrength ("Hatch Strength", Range(0, 1)) = 0.35
         _OutlineWidth ("Outline Width (m)", Float) = 0.012
@@ -47,6 +49,8 @@ Shader "AshenGambit/AshenLit"
             half4 _ShadeColor;
             half _BandSoftness;
             half _LightTint;
+            half _DeepLevel;
+            half _ShadeWash;
             float _HatchScale;
             half _HatchStrength;
             float _OutlineWidth;
@@ -235,7 +239,7 @@ Shader "AshenGambit/AshenLit"
                 half facing = Band(ndl);                                   // for the hatching: the face's turn to the moon
                 half reached = Band(ndl * mainLight.shadowAttenuation);    // and the light that reaches it
                 half3 hue = lerp(1.0h, mainLight.color / max(moon, 1e-3h), _LightTint);
-                half3 color = albedo * PerBand(b, 0.3h, 0.55h, 1.0h) * lerp(1.0h, hue, b);
+                half3 color = albedo * PerBand(b, _DeepLevel, lerp(_DeepLevel, 1.0h, 0.36h), 1.0h) * lerp(1.0h, hue, b);
                 half bands = b;
 
                 #if defined(_ADDITIONAL_LIGHTS)
@@ -259,7 +263,7 @@ Shader "AshenGambit/AshenLit"
                     ambient *= GetScreenSpaceAmbientOcclusion(inputData.normalizedScreenSpaceUV).indirectAmbientOcclusion;
                 #endif
                 color += albedo * ambient * (1.0h - bands);
-                color = lerp(color, _ShadeColor.rgb, PerBand(bands, 0.55h, 0.3h, 0.0h));
+                color = lerp(color, _ShadeColor.rgb, PerBand(bands, _ShadeWash, _ShadeWash * 0.55h, 0.0h));
 
                 half rim = pow(1.0h - saturate(dot(n, v)), _RimPower);
                 color += _RimColor.rgb * smoothstep(0.3h - _BandSoftness, 0.3h + _BandSoftness, rim);

@@ -1,0 +1,252 @@
+[
+ {
+  "key": "vfbcdd674",
+  "ru": "Герцог. Она часто называла твоё имя. Первые сто ночей.",
+  "en": "[softly] Duke. [pause] She said your name often. [cold] The first hundred nights."
+ },
+ {
+  "key": "vabf7e8b2",
+  "ru": "Тише. Инкубатор спит, а его дети — нет.",
+  "en": "[whispers] Quiet. The Incubator sleeps. [pause] Its children do not."
+ },
+ {
+  "key": "v41d2a612",
+  "ru": "В этом склепе никто не лежит спокойно. Ты тоже не будешь.",
+  "en": "[cold] No one in this crypt rests easy. [pause] Neither will you."
+ },
+ {
+  "key": "vbef5f47c",
+  "ru": "Скупщик торгует мечами мёртвых. Твой он уже оценил.",
+  "en": "[amused] The Buyer trades in dead men's swords. [pause] He has already priced yours."
+ },
+ {
+  "key": "v1058b674",
+  "ru": "Этот рыцарь присягал твоему деду. Теперь он присягает мне.",
+  "en": "[cold] This knight swore to your grandfather. [pause] Now he swears to me."
+ },
+ {
+  "key": "v7f945efc",
+  "ru": "Вот она, Герцог. Подойди ближе. Она узнает тебя — если я разрешу.",
+  "en": "[cold] There she is, Duke. Come closer. [pause] She will know you... if I allow it."
+ },
+ {
+  "key": "v527969e0",
+  "ru": "Вот твой отряд, Герцог. Таким он станет у меня.",
+  "en": "[cold] Behold your squad, Duke. [pause] This is what they become in my hands."
+ },
+ {
+  "key": "v3d410035",
+  "ru": "Дозорный трубит не тревогу. Он зовёт меня к ужину.",
+  "en": "[dry] The watchman's horn is no alarm. [pause] He is calling me to supper."
+ },
+ {
+  "key": "v177ad3f6",
+  "ru": "Ворота за тобой открыты. Отсюда просто никто не уходит.",
+  "en": "[calm] The gate behind you is open. [pause] No one simply leaves."
+ },
+ {
+  "key": "v09d4009e",
+  "ru": "Слизь помнит каждого, кого переварила. Прислушайся — они ещё спорят.",
+  "en": "[whispers] The slime remembers everyone it has eaten. [pause] Listen... they are still arguing."
+ },
+ {
+  "key": "v5532cd94",
+  "ru": "Отродья растут быстро. Особенно на героях.",
+  "en": "[amused] The spawn grow fast. [pause] Especially on heroes."
+ },
+ {
+  "key": "v8b11c2d2",
+  "ru": "Жрица поднимает мёртвых бережно. При жизни она принимала роды.",
+  "en": "[softly] The priestess raises the dead gently. [pause] In life, she was a midwife."
+ },
+ {
+  "key": "v5e00533f",
+  "ru": "Встань на могилу — и она закроется. Мёртвые этого не прощают.",
+  "en": "[cold] Stand on a grave, and it will close. [pause] The dead do not forgive that."
+ },
+ {
+  "key": "v22fddf5d",
+  "ru": "Скупщик берёт плату вперёд. Иногда — пальцами.",
+  "en": "[dry] The Buyer takes his payment up front. [pause] Sometimes in fingers."
+ },
+ {
+  "key": "vab5c7296",
+  "ru": "Каждый ящик здесь подписан. На одном уже твоё имя.",
+  "en": "[amused] Every crate here bears a name. [pause] One of them is yours."
+ },
+ {
+  "key": "v5c091bbb",
+  "ru": "Не смотри в пропасть, Герцог. Там лежат те, кто смотрел.",
+  "en": "[whispers] Don't look into the chasm, Duke. [pause] Those who looked are lying down there."
+ },
+ {
+  "key": "v3ea496a2",
+  "ru": "Рыцарь просил у меня смерти. Я дал ему работу.",
+  "en": "[cold] The knight begged me for death. [pause] I gave him work instead."
+ },
+ {
+  "key": "vcfb093dc",
+  "ru": "Она звала тебя, когда спускалась. Потом звать перестала.",
+  "en": "[slow, sad] She called for you as she came down. [pause] Then she stopped calling."
+ },
+ {
+  "key": "v6234a2cb",
+  "ru": "Каждый твой удар по ней я почувствую. Она — тоже.",
+  "en": "[intimate] Every blow you strike at her, I will feel. [pause] So will she."
+ },
+ {
+  "key": "v239bfdd1",
+  "ru": "Лич — это то, что от меня видели живые. Архилич — то, что видят мёртвые.",
+  "en": "[slow] The living saw only a Lich. [pause] The dead see the Archlich."
+ },
+ {
+  "key": "v10a44cca",
+  "ru": "Тысячу лет я учусь у героев. Ты первый, кто ничему меня не научил.",
+  "en": "[cold] A thousand years I have learned from heroes. [pause] You are the first who taught me nothing."
+ },
+ {
+  "key": "v00806924",
+  "ru": "Ещё одна душа на моей полке.",
+  "en": "[pleased] One more soul for my shelf."
+ },
+ {
+  "key": "ve4784193",
+  "ru": "Ты бережёшь Герцога. А их — нет.",
+  "en": "[cold] You guard the Duke. [pause] But not them."
+ },
+ {
+  "key": "v3a64c303",
+  "ru": "Твоих всё меньше, моих всё больше. Это одни и те же.",
+  "en": "[amused] Fewer of yours, more of mine. [pause] They are the same ones."
+ },
+ {
+  "key": "vc3a1e074",
+  "ru": "Не оглядывайся. Он уже не твой.",
+  "en": "[softly] Don't look back. [pause] He is not yours anymore."
+ },
+ {
+  "key": "vd6be51ca",
+  "ru": "Она бы заплакала. Я не умею.",
+  "en": "[flat] She would have wept. [pause] I never learned how."
+ },
+ {
+  "key": "v08af4048",
+  "ru": "Кости ещё тёплые. Это ненадолго.",
+  "en": "[whispers] The bones are still warm. [pause] Not for long."
+ },
+ {
+  "key": "v1a633877",
+  "ru": "Бери. Я подниму его к утру.",
+  "en": "[dismissive] Take him. [pause] I will raise him by morning."
+ },
+ {
+  "key": "vb0f68f33",
+  "ru": "Этого не жаль. Он и живым служил плохо.",
+  "en": "[dry] No loss. [pause] He served poorly even alive."
+ },
+ {
+  "key": "v365f56ab",
+  "ru": "Убить мёртвого. Почти смешно.",
+  "en": "[amused] Killing the dead. [pause] Almost funny."
+ },
+ {
+  "key": "v87c1d95a",
+  "ru": "Думай. Мёртвые никуда не спешат.",
+  "en": "[calm] Think. [pause] The dead are in no hurry."
+ },
+ {
+  "key": "vaf9bbbe0",
+  "ru": "Твоя свеча догорает, Герцог. Моя — нет.",
+  "en": "[whispers] Your candle is burning down, Duke. [pause] Mine is not."
+ },
+ {
+  "key": "v21121be3",
+  "ru": "Она тоже долго выбирала. И ошиблась.",
+  "en": "[slow] She took a long time to choose, too. [pause] And chose wrong."
+ },
+ {
+  "key": "v3eb07607",
+  "ru": "Этого я не ждал. Повтори — и буду ждать.",
+  "en": "[surprised] I did not expect that. [cold] Do it again, and I will."
+ },
+ {
+  "key": "v640bf35b",
+  "ru": "Герцогиня ушла под землю искать лекарство от смерти. Нашла того, кто им торгует.",
+  "en": "[slow] The Duchess went beneath the earth to find a cure for death. [pause] She found the one who sells it."
+ },
+ {
+  "key": "v7f3156a4",
+  "ru": "Лич не убивает гостей сразу. Он их изучает — и каждый следующий умирает быстрее.",
+  "en": "[cold] The Lich does not kill his guests at once. He studies them... [pause] and each one after dies faster."
+ },
+ {
+  "key": "v12237c24",
+  "ru": "Через месяц из подземелья донёсся чужой голос. Он звал Герцога по имени.",
+  "en": "[whispers] A month later, a stranger's voice rose from below. [pause] It called the Duke by name."
+ },
+ {
+  "key": "v135ad5e4",
+  "ru": "Герцог взял пятерых и спустился. Голос ждал.",
+  "en": "[slow] The Duke took five, and went down. [pause] The voice was waiting."
+ },
+ {
+  "key": "vc2021714",
+  "ru": "Все двери закрыты, Герцог. Я проверил.",
+  "en": "[calm] Every door is shut, Duke. [pause] I checked."
+ },
+ {
+  "key": "v5e607df1",
+  "ru": "Туда не ступай. Там уже стою я.",
+  "en": "[cold] Don't step there. [pause] I am already standing there."
+ },
+ {
+  "key": "v2f3397e1",
+  "ru": "Вставайте, двое. Она устала.",
+  "en": "[commanding] Rise, you two. [pause] She is tired."
+ },
+ {
+  "key": "vad8ac1b0",
+  "ru": "Вставай. Тебя ещё не отпустили.",
+  "en": "[commanding] Get up. [pause] You have not been released."
+ },
+ {
+  "key": "v839b60a5",
+  "ru": "Сначала Герцог. Остальных я подберу потом.",
+  "en": "[cold] The Duke first. [pause] I will collect the rest later."
+ },
+ {
+  "key": "v2c8e3db2",
+  "ru": "Ложись рядом с ней, Герцог. Места хватит.",
+  "en": "[intimate, slow] Lie down beside her, Duke. [pause] There is room."
+ },
+ {
+  "key": "v02cb413e",
+  "ru": "«Ты сломал мою куклу. Я не сержусь: она всё равно устала.»",
+  "en": "[amused] You broke my puppet. [pause] I am not angry. She was tired anyway."
+ },
+ {
+  "key": "vfd32c58d",
+  "ru": "«Каждого, кто приходит, я читаю, как книгу. Тебя не смог: ты ни разу не повторился.»",
+  "en": "[cold] I read everyone who comes here like a book. [pause] Not you. You never repeated yourself."
+ },
+ {
+  "key": "vbfeb0d56",
+  "ru": "«Спускайся. Архилич больше не прячется за чужими спинами.»",
+  "en": "[commanding] Come down. [pause] The Archlich no longer hides behind others."
+ },
+ {
+  "key": "v10b430fb",
+  "ru": "Тысячу лет я учился у героев. Ты первый научил меня проигрывать.",
+  "en": "[slow, bitter] A thousand years I learned from heroes. [pause] You are the first to teach me how to lose."
+ },
+ {
+  "key": "v465467f3",
+  "ru": "Жаль. Ты был почти нечитаемым.",
+  "en": "[cold] A pity. [pause] You were almost unreadable."
+ },
+ {
+  "key": "v0b309bee",
+  "ru": "Пешки. У меня их всегда больше.",
+  "en": "[dismissive] Pawns. [pause] I always have more."
+ }
+]

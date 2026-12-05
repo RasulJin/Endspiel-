@@ -1,0 +1,110 @@
+# Зал 2 — «Логово инкубатора»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+  ....................  
+  ...F....~~~S.....F..  
+ .........~~~~~........ 
+ ....S.....~~~....S.... 
+........~~..........~~..
+...S...~~~~....S...~~~..
+ ......~~~.........~~.. 
+  ..F.........~~......  
+ .......S....~~~....F.. 
+..............~.........
+....................S...
+ ...................... 
+  ....................  
+    ................    
+[height]
+444444444444444444444444
+444440044440044440044444
+444440044440044440044444
+  00000000000000000000  
+  00000000000000000000  
+ 0000000000000000000000 
+ 0000000000000000000000 
+000000000000000000000000
+000000000000000000000000
+ 0000000000000000000000 
+  00000000000000000000  
+ 0000000000000000000000 
+000000000000000000000000
+000000000000000000000000
+ 0000000000000000000000 
+  00000000000000000000  
+    0000000000000000    
+[start]
+8 1 8
+[foes]
+Incubator 16 12
+Archer 5 11
+Swordsman 17 9
+Swordsman 13 8
+[doors]
+5 14
+11 14
+17 14
+[theme]
+void #131F1C
+shade #2E4238
+sky #4E6A5E
+equator #324A42
+ground #1C2A22
+key #8EC8B0
+fire #FFA050
+glow #7EE04A
+haze #2E7A4A
+ember #9AF07A
+gate #B8E890
+brood 1
+[props]
+Torch 9 13.43 0 1.35
+Torch 21 13.43 0 1.35
+Pod1 13 12 0 0 0.9
+Root1 5 10 0 0 1
+Mushrooms 18 10 0 0 1.4
+Pod2 3 8 120 0 0.8
+Root2 15 8 40 0 1
+Pod1 8 5 120 0 0.9
+Root1 20 3 120 0 1
+Root1 22 9 30
+Root2 1 8 120
+Mushrooms 21 4 0 0 0.6
+Mushrooms 2 12 0 0 0.7
+Bones 11 3 60
+Puddle 17 2 0
+SlimePool1 10 12 90 0 0.95
+SlimePool2 11 12 0 0 0.95
+SlimePool1 12 12 90 0 0.95
+SlimePool2 10 11 270 0 0.95
+SlimePool1 11 11 270 0 0.95
+SlimePool2 12 11 180 0 0.95
+SlimePool1 13 11 270 0 0.95
+SlimePool2 14 11 180 0 0.95
+SlimePool2 11 10 0 0 0.95
+SlimePool1 12 10 0 0 0.95
+SlimePool2 13 10 180 0 0.95
+SlimePool2 8 9 270 0 0.95
+SlimePool1 9 9 180 0 0.95
+SlimePool2 20 9 270 0 0.95
+SlimePool1 21 9 270 0 0.95
+SlimePool2 7 8 90 0 0.95
+SlimePool1 8 8 90 0 0.95
+SlimePool2 9 8 90 0 0.95
+SlimePool1 10 8 90 0 0.95
+SlimePool2 19 8 0 0 0.95
+SlimePool1 20 8 90 0 0.95
+SlimePool2 21 8 180 0 0.95
+SlimePool1 7 7 90 0 0.95
+SlimePool2 8 7 90 0 0.95
+SlimePool1 9 7 180 0 0.95
+SlimePool1 19 7 90 0 0.95
+SlimePool2 20 7 270 0 0.95
+SlimePool1 14 6 270 0 0.95
+SlimePool2 15 6 180 0 0.95
+SlimePool1 13 5 180 0 0.95
+SlimePool2 14 5 180 0 0.95
+SlimePool1 15 5 270 0 0.95
+SlimePool1 14 4 90 0 0.95

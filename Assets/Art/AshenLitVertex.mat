@@ -31,6 +31,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _BandSoftness: 0.015
+    - _DeepLevel: 0.3
     - _Dissolve: 0
     - _EdgeWidth: 0.06
     - _FireBands: 2
@@ -43,6 +44,7 @@ Material:
     - _LightTint: 0.3
     - _OutlineWidth: 0.012
     - _RimPower: 4
+    - _ShadeWash: 0.55
     - _VertexColor: 1
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}

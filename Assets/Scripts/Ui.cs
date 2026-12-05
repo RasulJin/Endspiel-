@@ -13,6 +13,20 @@ namespace Jam
         public static readonly Color Panel = new(0.085f, 0.055f, 0.095f, 0.93f), Inner = new(0.15f, 0.1f, 0.15f, 0.96f), Off = new(1f, 1f, 1f, 0.13f);
         public static readonly Color Gold = Palette.Hex("#F2B45A"), Cream = Palette.Hex("#F2E6CC"), Red = Palette.Hex("#E0483A"), Green = Palette.Hex("#7FC46A"),
                                      Blue = Palette.Hex("#6FC3F0"), Grey = Palette.Hex("#B9ADB6"), Ink = Palette.Hex("#1B1220");
+        // Over the 3D scene (warm floors, fire): the same colours, brighter, so they hold against any floor
+        public static readonly Color HotRed = Palette.Hex("#FF5A48"), Sky = Palette.Hex("#A8E4FF");
+        public static Color OverScene(Color c) => c == Red ? HotRed : c == Blue ? Sky : c == Grey ? Cream : c;
+
+        // A thick dark rim: text that lies on the scene itself reads on any floor.
+        public static Text Outlined(Text t, float px = 2f)
+        {
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            o.effectDistance = new Vector2(px, -px);
+            return t;
+        }
+
+        public static Font BoldFace => Face("Philosopher-Bold");
         static readonly Dictionary<string, Sprite> icons = new();
 
         public static Transform Canvas(Transform parent, string name, int order)
@@ -24,14 +38,19 @@ namespace Jam
             c.sortingOrder = order;
             var s = go.GetComponent<CanvasScaler>();
             s.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            s.matchWidthOrHeight = 0.5f;
             Scale(s);
             if (EventSystem.current == null && UnityEngine.Object.FindAnyObjectByType<EventSystem>() == null)
                 new GameObject("EventSystem", typeof(EventSystem), typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
             return go.transform;
         }
 
-        public static void Scale(CanvasScaler s) => s.referenceResolution = new Vector2(1920f, 1080f) / Settings.UiScale;
+        // A window that isn't 16:9: the whole interface fits (smaller), or it keeps its size and its edges may be cut (a setting).
+        public static void Scale(CanvasScaler s)
+        {
+            s.referenceResolution = new Vector2(1920f, 1080f) / Settings.UiScale;
+            s.screenMatchMode = Settings.UiWhole ? CanvasScaler.ScreenMatchMode.Expand : CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            s.matchWidthOrHeight = 0.5f;
+        }
 
         // ---- the pieces
 
@@ -167,6 +186,7 @@ namespace Jam
             colours.fadeDuration = 0.08f;
             b.colors = colours;
             b.navigation = new Navigation { mode = Navigation.Mode.None };
+            go.AddComponent<CanvasGroup>();
             go.AddComponent<Lively>();
             return b;
         }
@@ -175,11 +195,17 @@ namespace Jam
         {
             float to = 1f;
             Selectable me;
-            void Awake() => me = GetComponent<Selectable>();
+            CanvasGroup group;
+            void Awake() { me = GetComponent<Selectable>(); group = GetComponent<CanvasGroup>(); }
             public void OnPointerEnter(PointerEventData _) => to = 1.035f;
             public void OnPointerExit(PointerEventData _) => to = 1f;
             void OnDisable() { to = 1f; transform.localScale = Vector3.one; }
-            void Update() => transform.localScale = Vector3.one * Mathf.MoveTowards(transform.localScale.x, me != null && me.interactable ? to : 1f, Time.unscaledDeltaTime * 0.45f);
+            void Update()
+            {
+                bool on = me != null && me.interactable;
+                transform.localScale = Vector3.one * Mathf.MoveTowards(transform.localScale.x, on ? to : 1f, Time.unscaledDeltaTime * 0.45f);
+                if (group != null) group.alpha = Mathf.MoveTowards(group.alpha, on ? 1f : 0.55f, Time.unscaledDeltaTime * 3f);   // softly: no blinking each move
+            }
         }
 
         // ---- controls for the settings

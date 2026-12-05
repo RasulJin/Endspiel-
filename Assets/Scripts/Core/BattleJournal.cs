@@ -14,7 +14,7 @@ namespace Jam.Core
                 case Ev.Push: return who + " отлетает";
                 case Ev.Swap: return e.Other >= 0 ? who + " и " + other + " меняются местами" : who + " переносится";
                 case Ev.Attack: return who + " бьёт. Цель: " + other;
-                case Ev.Shot: return who + " стреляет. Цель: " + other;
+                case Ev.Shot: return e.Other >= 0 ? who + " стреляет. Цель: " + other : who + " стреляет в камень: рикошет";
                 case Ev.Bounce: return "Рикошет. Цель: " + other;
                 case Ev.Blast: return who + ": удар по области";
                 case Ev.Hit: return who + ": урон " + e.Amount + ", осталось " + e.Hp;
@@ -28,6 +28,7 @@ namespace Jam.Core
                     string thing = "«" + e.Text + "»";
                     if (e.Other < 0) return "Твоя вещь " + thing + ". Цель: " + who;
                     return other + " применяет " + thing + (e.Unit == e.Other ? " на себя" : ". Цель: " + who);
+                case Ev.Roll: return e.Text + ": " + e.Amount + " ОД";
                 case Ev.Restore: return "Пески времени: два хода назад";
                 case Ev.Ap: return "Отряд: " + e.Text;
                 case Ev.Say: return e.Text.Contains(":") ? e.Text : who + ": «" + e.Text + "»";

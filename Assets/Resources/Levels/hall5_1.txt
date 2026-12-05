@@ -1,0 +1,72 @@
+# Зал 5 — «Застава Рыцаря смерти»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WW....................WW
+WW..F...S.......S...F.WW
+WW....................WW
+WW....^^.........^^...WW
+      ,,         ,,     
+      ,,         ,,     
+      ,,         ,,     
+WW....................WW
+WW...F.......S......F.WW
+WW....................WW
+WW.....................W
+W......................W
+W......................W
+WwwwwwwwwwwwwwwwwwwwwwwW
+[height]
+444455554455554455554444
+444451154451154451154444
+455551155551155551155554
+451111111111111111111154
+451111111111111111111154
+451111111111111111111154
+451111001111111110011154
+      00         00     
+      00         00     
+      00         00     
+440000000000000000000044
+440000000000000000000044
+440000000000000000000044
+440000000000000000000004
+400000000000000000000004
+400000000000000000000004
+411111111111111111111114
+[start]
+8 1 8
+[foes]
+DeathKnight 12 12
+Swordsman 18 11
+Archer 7 11
+[doors]
+5 14
+11 14
+17 14
+[theme]
+void #1A0C0C
+shade #4A2222
+sky #6A3A3A
+equator #4A2626
+ground #2A1414
+key #D89090
+fire #FF5A30
+glow #FF4030
+haze #7A1A14
+ember #FF6A40
+gate #FF8060
+[props]
+BannerRed 3 13.43 0 1.0
+Torch 9 13.43 0 1.35
+BannerRed 15 13.43 0 1.0
+Torch 21 13.43 0 1.35
+StatueKnight 8 12 0 0 1
+WeaponRack 16 12 200 0 1
+StatueKnight 13 5 40 0 1
+Torch 1 2.43 0 1.35
+Chains 20 11
+Shield 3 11 40
+Bones 19 6 10
+Rubble 4 3 50

@@ -26,13 +26,16 @@ namespace Jam.Core
         {
             if (Level(a) == 0) return "Ещё не открыта";
             if (!CanAct(u)) return u.Exhausted > 0 ? "Выдохся" : u.Stunned > 0 ? "Оглушён" : "Не твой ход";
-            if (u.UsedAbility && !Defs.Abilities[a].Innate) return "Уже применил способность";
             if (a == Ability.Explosion && ExplosionUsed || a == Ability.Submit && SubmitUsed) return "Раз за зал";
+            if (Resting(u, a) > 0) return "Перезарядка: " + Resting(u, a) + " х.";
             if (a == Ability.Sacrifice && Units.Count(x => x.Alive && x.Born == Side.Player && x.Kind != Kind.King) == 1) return "Герцог останется один";
             if (Ap < AbilityCost(u, a)) return "Мало ОД";
             if (AbilityTargets(u, a).Count == 0) return "Нет цели";
             return null;
         }
+
+        // Turns until the ability can be used again: several different ones may go in one turn, each then rests.
+        public int Resting(Unit u, Ability a) => u.RestTill.TryGetValue(a, out int t) ? Math.Max(0, t - Turn) : 0;
 
         public List<Cell> AbilityTargets(Unit u, Ability a)
         {
@@ -43,15 +46,16 @@ namespace Jam.Core
                 case Ability.Order: return Alive(Side.Player).Where(t => t != u).Select(t => t.Cell).ToList();
                 case Ability.Aggro: return AggroTargets(u).Any() ? new List<Cell> { u.Cell } : new List<Cell>();
                 case Ability.Stun: return Alive(Side.Enemy).Where(t => t.Cell.Near(u.Cell) <= 2 && Sees(u.Cell, t.Cell) && !t.StunImmune && t.Stunned == 0 && !t.Cloaked && t.Kind != Kind.Incubator).Select(t => t.Cell).ToList();
-                case Ability.Ricochet: return AttackOptions(u).Select(o => o.target.Cell).ToList();
+                case Ability.Ricochet: return AttackOptions(u).Select(o => o.target.Cell).Concat(Banks(u)).ToList();
                 case Ability.Explosion:
                     return Cells().Where(c => c.Near(u.Cell) <= ExplosionRange && !Board.IsBlocked(c) && Sees(u.Cell, c)
                         && Alive(Side.Enemy).Any(e => e.Cell.Distance(c) <= BlastRadius)
                         && (lvl > 1 || King == null || King.Cell.Distance(c) > BlastRadius)).ToList();
                 case Ability.Gallop: return new List<Cell> { u.Cell };
-                case Ability.Submit: return Alive(Side.Enemy).Where(t => t.Cell.Near(u.Cell) == 1 && t.Kind != Kind.Incubator && t.Stunned == 0 && !t.Cloaked).Select(t => t.Cell).ToList();
+                case Ability.Submit: return Alive(Side.Enemy).Where(t => t.Cell.Near(u.Cell) == 1 && !Defs.Boss(t.Kind) && t.Stunned == 0 && !t.Cloaked).Select(t => t.Cell).ToList();
                 case Ability.Trample: return MoveOptions(u);
                 case Ability.Sacrifice: return new List<Cell> { u.Cell };
+                case Ability.Call: return relics.Keys.Where(Free).OrderBy(c => c.Distance(u.Cell)).Take(1).ToList();
                 case Ability.Step: return Tied(u, Around(u.Cell).Where(c => Free(c) && Board.CanStep(u.Cell, c)).ToList());
                 case Ability.Dash:
                     var list = new List<Cell>();
@@ -76,9 +80,30 @@ namespace Jam.Core
         public IEnumerable<Unit> AggroTargets(Unit rook) =>
             Alive(Side.Enemy).Where(e => e.Cell.Near(rook.Cell) <= Defs.Value(Ability.Aggro, Math.Max(1, Level(Ability.Aggro))) && e.Kind != Kind.Incubator);
 
+        // Empty cells on the bishop's lines that a ricochet can bounce off into an enemy it sees from there.
+        IEnumerable<Cell> Banks(Unit u)
+        {
+            if (u.Kind != Kind.Bishop) yield break;
+            foreach (var (dx, dy) in Diagonal)
+            {
+                var c = u.Cell;
+                for (int far = Far; far > 0; far--)
+                {
+                    var n = c.Plus(dx, dy);
+                    if (!Board.InBounds(n) || Board.StopsSight(n) || At(n) != null) break;
+                    if (!Board.IsHole(n) && Rebound(n) != null) yield return n;   // over a chasm it flies on; it bounces off stone
+                    c = n;
+                }
+            }
+        }
+
+        public Unit Rebound(Cell from) => Alive(Side.Enemy).Where(t => !t.Cloaked && t.Cell.Near(from) <= BounceRange && Sees(from, t.Cell))
+            .OrderBy(t => t.Cell.Near(from)).ThenBy(t => t.Cell.Distance(from)).ThenBy(t => t.Id).FirstOrDefault();
+
         // Where a ricochet goes after its first target (for the screen's line too).
         public List<Unit> BounceChain(Unit first, int bounces, Side side)
         {
+            if (first == null) return new List<Unit>();
             var chain = new List<Unit> { first };
             for (int i = 0; i < bounces; i++)
             {
@@ -91,6 +116,9 @@ namespace Jam.Core
             return chain;
         }
 
+        // Whom a ricochet aimed at this cell hits, in order: the one standing there, or off the empty cell the first it finds.
+        public List<Unit> RicochetChain(Cell at) => At(at) is { } t ? BounceChain(t, RicochetBounces, Side.Enemy) : BounceChain(Rebound(at), RicochetBounces - 1, Side.Enemy);
+
         public int RicochetDamage(Unit u) => Defs.Value(Ability.Ricochet, 1) + u.OrderBonus + u.TurnBonus;
         public int RicochetBounces => Level(Ability.Ricochet) > 1 ? 2 : 1;
 
@@ -101,7 +129,7 @@ namespace Jam.Core
             for (int i = 1; i < n; i++)
             {
                 var p = new Cell((int)Math.Floor(a.X + dx * i / (double)n + 0.5), (int)Math.Floor(a.Y + dy * i / (double)n + 0.5));
-                if (!p.Equals(a) && !p.Equals(b) && Board.InBounds(p) && Board.IsBlocked(p)) return false;
+                if (!p.Equals(a) && !p.Equals(b) && Board.InBounds(p) && Board.StopsSight(p)) return false;
             }
             return true;
         }
@@ -116,13 +144,13 @@ namespace Jam.Core
             if (!AbilitiesOf(u).Contains(a) || AbilityBlock(u, a) != null || !AbilityTargets(u, a).Contains(at)) return false;
             int cost = AbilityCost(u, a);
             Ap -= cost;
-            u.UsedAbility |= !Defs.Abilities[a].Innate;
+            if (Defs.Cooldown(a) > 0) u.RestTill[a] = Turn + Defs.Cooldown(a);
             int lvl = Level(a), v = Defs.Value(a, lvl);
             var t = At(at);
             Emit(Ev.Say, u, null, 0, Defs.Abilities[a].Name);
             switch (a)
             {
-                case Ability.Heal: foreach (var x in WithPartner(t).ToList()) HealUnit(x, v); break;
+                case Ability.Heal: foreach (var x in WithPartner(t).ToList()) { HealUnit(x, v); x.HealNext += v; } break;
                 case Ability.Order: foreach (var x in WithPartner(t).ToList()) { x.OrderBonus = v; Emit(Ev.Status, x, u, 0, "+" + v + " к атаке"); } break;
                 case Ability.Aggro:
                     foreach (var e in AggroTargets(u).ToList()) { e.AggroBy = u.Id; Emit(Ev.Status, e, u, 0, "Агро"); }
@@ -133,7 +161,13 @@ namespace Jam.Core
                     if (v > 0) Damage(u, t, v + u.TurnBonus);
                     break;
                 case Ability.Ricochet:
-                    Ricochet(u, t, RicochetDamage(u), RicochetBounces, Side.Enemy);
+                    if (t == null)
+                    {   // off the empty cell: the first enemy it finds from there takes the full blow
+                        var shot = Emit(Ev.Shot, u, null, 0);
+                        shot.From = u.Cell; shot.To = at;
+                        Ricochet(u, Rebound(at), RicochetDamage(u), RicochetBounces - 1, Side.Enemy, at);
+                    }
+                    else Ricochet(u, t, RicochetDamage(u), RicochetBounces, Side.Enemy);
                     u.OrderBonus = 0;
                     break;
                 case Ability.Explosion:
@@ -169,6 +203,7 @@ namespace Jam.Core
                     break;
                 case Ability.Dash:
                 case Ability.Step: MoveTo(u, at); CheckHeir(u); break;
+                case Ability.Call: MoveTo(u, at, Ev.Swap); CheckHeir(u); break;
             }
             CheckEnd();
             return true;
@@ -181,13 +216,13 @@ namespace Jam.Core
             Emit(Ev.Status, x, null, 0, "Оглушён");
         }
 
-        void Ricochet(Unit by, Unit first, int damage, int bounces, Side side)
+        void Ricochet(Unit by, Unit first, int damage, int bounces, Side side, Cell? bank = null)
         {
             var chain = BounceChain(first, bounces, side);
-            var from = by.Cell;
+            var from = bank ?? by.Cell;
             for (int i = 0; i < chain.Count; i++)
             {
-                var e = Emit(i == 0 ? Ev.Shot : Ev.Bounce, by, chain[i], i == 0 ? damage : damage / 2);
+                var e = Emit(i == 0 && bank == null ? Ev.Shot : Ev.Bounce, by, chain[i], i == 0 ? damage : damage / 2);
                 e.From = from; e.To = chain[i].Cell;
                 from = chain[i].Cell;
                 Damage(by, chain[i], i == 0 ? damage : damage / 2);
@@ -262,7 +297,7 @@ namespace Jam.Core
             for (int i = 0; i < range; i++)
             {
                 c = c.Plus(dx, dy);
-                if (!Board.InBounds(c) || Board.IsBlocked(c)) return null;
+                if (!Board.InBounds(c) || Board.StopsSight(c)) return null;
                 var t = At(c);
                 if (t != null) return t;
             }
@@ -316,8 +351,7 @@ namespace Jam.Core
                     var shooter = user ?? Alive(Side.Player).First(u => ShotTargets(u.Cell, Far, Side.Player).Contains(t));
                     var e = Emit(Ev.Shot, shooter, t, 4);
                     e.To = t.Cell;
-                    Damage(shooter, t, 4);
-                    if (!t.Alive && by == Side.Player) { Ap = Math.Min(Defs.ApMax, Ap + 1); Emit(Ev.Ap, shooter, null, 1, "+1 ОД"); }
+                    Damage(shooter, t, 4);   // a kill gives its point as every finishing blow does
                     break;
                 case ItemId.Sands: Rewind(); break;
             }

@@ -40,7 +40,7 @@ namespace Jam.Core
             for (int k = 0; k < i.Range; k++)
             {
                 c = c.Plus(i.Dx, i.Dy);
-                if (!Board.InBounds(c) || Board.IsBlocked(c)) break;
+                if (!Board.InBounds(c) || Board.StopsSight(c)) break;
                 list.Add(c);
                 if (At(c) != null) break;
             }
@@ -61,12 +61,14 @@ namespace Jam.Core
 
         // ---- the enemies' points: one pool for all of them, spent by the player's prices
 
-        public const int BirthCost = 2, QueenRest = 2;   // the Queen rests this many turns from an ability she has used
-        public int EnemyApNext => enemyGains ? Math.Min(Defs.ApMax, EnemyAp + Defs.ApPerTurn) : EnemyAp;   // what they'll have to move with
+        public const int AlarmEvery = 3, MaxAlarm = 3, BirthCost = 2, QueenRest = 1, QueenPerTurn = 2, Swallow = 8, ScytheRange = 2, ScytheDamage = 12;   // the Queen rests this many turns from an ability she has used
+        // What they'll have to move with: in their turn the die has been thrown; before it, the most it could give.
+        public int EnemyApNext => Phase != Phase.Player || !enemyGains ? EnemyAp : Math.Min(Defs.ApMax, EnemyAp + DiceMax);
 
+        bool free;   // a taunted enemy's move and blow: the rook's aggro doesn't spend the enemies' points
         void Pay(int points)
         {
-            if (points == 0) return;
+            if (points == 0 || free && points > 0) return;
             EnemyAp = Math.Max(0, Math.Min(Defs.ApMax, EnemyAp - points));
             Emit(Ev.EnemyAp, null, null, EnemyAp);
         }
@@ -151,9 +153,7 @@ namespace Jam.Core
 
         void EnemiesMoveAndShow()
         {
-            EnemyAp = EnemyApNext;
             enemyGains = true;
-            Emit(Ev.EnemyAp, null, null, EnemyAp);
             kingOpen = Turn - kingAimed >= 2;
             MapThreats();
             var ready = new List<Unit>();
@@ -161,6 +161,7 @@ namespace Jam.Core
             {
                 if (u.Stunned > 0)
                 {
+                    Emit(Ev.Status, u, null, 0, "Пропускает ход");
                     u.Stunned--;
                     u.StunImmune = true;
                     u.Intents.Clear();
@@ -173,13 +174,60 @@ namespace Jam.Core
                 ready.Add(u);
             }
             checking.Clear();
+            var stood = ready.ToDictionary(u => u.Id, u => u.Cell);
             foreach (var u in ready.ToList())
             {
                 Before(u);
                 if (rewound || Phase != Phase.Enemy) return;
             }
-            // whoever has the most to gain goes first, while the points last
             var left = ready.Where(u => u.Alive).ToList();
+            // the taunted go at the rook first, and it costs the others nothing
+            foreach (var u in left.Where(u => Taunter(u) != null).ToList())
+            {
+                left.Remove(u);
+                free = true;
+                Act(u);
+                free = false;
+                if (Phase != Phase.Enemy) return;
+            }
+            // first what was ordered (by the mind above, or found by looking ahead), in that order
+            if (orders != null)
+                foreach (var id in orders.Keys.ToList())
+                {
+                    var u = left.FirstOrDefault(x => x.Id == id);
+                    if (u == null || EnemyAp <= 0) continue;
+                    left.Remove(u);
+                    Act(u);
+                    if (Phase != Phase.Enemy) return;
+                }
+            // then the team's blow among the rest: a figure two or three of them can finish now
+            for (int round = 0; round < (MindLevel == Mind.Apprentice ? 0 : 3) && EnemyAp >= Defs.AttackCost; round++)   // a pupil doesn't gang up
+            {
+                var (target, who) = Focus(left);
+                if (target == null) break;
+                if (who.Count >= 2) Lich("Сначала " + (target.Kind == Kind.King ? "Герцог" : target.Def.Name) + ". Остальных я подберу потом.");
+                foreach (var u in who)
+                {
+                    if (!target.Alive || Phase != Phase.Enemy) break;
+                    var p = Plans(u).Where(x => x.foes.Contains(target) && !AimsAtKing(u, x.intent)).OrderByDescending(x => x.intent.Damage).ThenBy(x => x.steps).FirstOrDefault();
+                    if (p.intent == null) continue;
+                    left.Remove(u);
+                    Walk(u, p.cell);
+                    Strike(u, p.intent);
+                }
+                if (Phase != Phase.Enemy) return;
+            }
+            // a check, and then the net round the king: his ways out shut, as a chess player mates
+            if (orders == null && MindLevel != Mind.Apprentice && kingOpen && King is { Alive: true, Cloaked: false } && !Check)
+            {
+                var c = left.Where(u => u.Alive && u.Def.Damage > 0 && Taunter(u) == null)
+                    .SelectMany(u => Plans(u).Where(p => p.foes.Any(f => f.Kind == Kind.King)).Select(p => (u, p)))
+                    .OrderByDescending(x => x.p.score).FirstOrDefault();
+                if (c.u != null) { left.Remove(c.u); Walk(c.u, c.p.cell); Strike(c.u, c.p.intent); }
+            }
+            Net(left);
+            if (Phase != Phase.Enemy) return;
+            // then whoever has the most to gain goes first, while the points last
             while (left.Count > 0 && EnemyAp > 0)
             {
                 var u = orders != null ? orders.Keys.Select(id => left.FirstOrDefault(x => x.Id == id)).FirstOrDefault(x => x != null) : null;
@@ -207,6 +255,7 @@ namespace Jam.Core
                 if (u.Shackled > 0) u.Shackled--;
                 u.FreeMoves = 0;
                 u.AggroBy = -1;
+                u.Idle = u.Cell.Equals(stood[u.Id]) && !u.Attacked && u.Intents.Count == 0 ? u.Idle + 1 : 0;
             }
             if (Check) kingAimed = Turn;
         }
@@ -218,7 +267,8 @@ namespace Jam.Core
         void Before(Unit u)
         {
             if (u.Kind == Kind.Captain) for (int k = CaptainItems.Count; k > 0 && !rewound; k--) UseCaptainItem(u, false);
-            if (u.Kind == Kind.Queen) QueenBefore(u);
+            if (u.Kind is Kind.Queen or Kind.Algorithm) QueenBefore(u);
+            if (u.Kind == Kind.Warden && Turn > 0 && Turn % AlarmEvery == 0 && u.Counter < Turn) { u.Counter = Turn; Alarm(u); }   // the horn, whatever he does next
         }
 
         double Gain(Unit u)
@@ -231,14 +281,29 @@ namespace Jam.Core
 
         void Act(Unit u)
         {
+            if (!u.Alive) return;   // fell during this very turn: a sacrifice, a blast of his own side
             switch (u.Kind)
             {
                 case Kind.Incubator:
                     if (++u.Counter % 2 == 1 && EnemyAp >= BirthCost && Alive(Side.Enemy).Count(s => s.Kind == Kind.SmallSlime && s.Called) < MaxBrood)
                     { Pay(BirthCost); Show(u, new Intent(IntentType.Birth, u.Cell, 0)); }
                     return;
+                case Kind.Slime when !u.Attacked && (free || EnemyAp >= Defs.AttackCost)
+                        && Around(u.Cell).Select(At).FirstOrDefault(t => t is { Side: Side.Player, Cloaked: false } && t.Kind != Kind.King && t.Hp <= Swallow) is { } meal:
+                    Pay(Defs.AttackCost);
+                    u.Attacked = true;
+                    Emit(Ev.Status, u, meal, 0, "Поглощает");
+                    Damage(u, meal, meal.Hp * 2);   // swallowed whole, a guard or not
+                    if (Phase != Phase.Enemy || !u.Alive) return;
+                    u.Counter = 3;   // full: it bursts into three
+                    u.Hp = 0;
+                    Die(u, null);
+                    return;
+                case Kind.DeathKnight:   // every other turn at most; Counter: the turn of his last sweep, plus one
+                    if ((u.Counter == 0 || Turn + 1 - u.Counter >= 2) && Scythe(u)) { u.Counter = Turn + 1; return; }
+                    break;
                 case Kind.Necromancer:
-                    if (++u.Counter % 2 == 0 && EnemyAp >= BirthCost && fallen.Any(Free)) { Pay(BirthCost); Show(u, new Intent(IntentType.Raise, u.Cell, 0)); return; }
+                    if (Turn > 0 && Turn % 2 == 0 && EnemyAp >= BirthCost && fallen.Any(Free)) { Pay(BirthCost); Show(u, new Intent(IntentType.Raise, u.Cell, 0)); return; }   // every other turn
                     break;
             }
             if (u.Attacked || u.Intents.Count > 0) return;
@@ -250,10 +315,40 @@ namespace Jam.Core
                     Walk(u, best.cell);
                     Strike(u, best.intent);
                 }
-                else if (Taunter(u) is { } rook) { if (EnemyAp >= MoveCost(u)) Approach(u, rook); }
+                else if (Taunter(u) is { } rook) { if (free || EnemyAp >= MoveCost(u)) Approach(u, rook); }
                 else if (Speed(u) > 0 && EnemyAp >= MoveCost(u) && StepTo(u) is { } to) Walk(u, to);
             }
-            if (u.Kind == Kind.Queen && u.Alive && u.Attacked && Phase == Phase.Enemy) QueenAfter(u);
+            if (u.Kind is Kind.Queen or Kind.Algorithm && u.Alive && Phase == Phase.Enemy) QueenAfter(u);   // a trample or a sacrifice needs no blow first
+        }
+
+        // The warden's horn: a bonebreaker comes in at the far end of the hall, free.
+        void Alarm(Unit u)
+        {
+            if (Alive(Side.Enemy).Count(e => e.Called && e.Kind == Kind.Swordsman) >= MaxAlarm) return;
+            var c = Cells().Where(Free).OrderByDescending(x => x.Y).ThenBy(x => Math.Abs(x.X - u.Cell.X)).Cast<Cell?>().FirstOrDefault();
+            if (c == null) return;
+            var s = Add(Side.Enemy, Kind.Swordsman, c.Value);
+            s.Called = true;
+            Emit(Ev.Say, u, null, 0, "Дозорный трубит в рог!");
+            Emit(Ev.Spawn, s, u);
+        }
+
+        // How many enemy turns until the Death Knight may sweep again (0: the next one).
+        public int ScytheIn(Unit u) => u.Counter == 0 ? 0 : Math.Max(0, u.Counter + 1 - Turn);
+
+        // The Death Knight's sweep: up close to the most figures, then everything within two cells of him, shown a turn ahead.
+        bool Scythe(Unit u)
+        {
+            int Hit(Cell c) => Alive(Side.Player).Count(p => !p.Cloaked && p.Cell.Distance(c) <= ScytheRange);
+            var spots = new List<Cell> { u.Cell };
+            if (free || EnemyAp >= MoveCost(u) + Defs.AttackCost) spots.AddRange(EnemyCells(u));
+            var at = spots.OrderByDescending(Hit).ThenBy(c => c.Distance(u.Cell)).First();
+            if (Hit(at) == 0 || !free && EnemyAp < Defs.AttackCost + WalkCost(u, at)) return false;
+            Walk(u, at);
+            Pay(Defs.AttackCost);
+            u.Attacked = true;
+            Show(u, new Intent(IntentType.Blast, u.Cell, ScytheDamage, range: ScytheRange));
+            return true;
         }
 
         // Pays for a blow. At the king: shows it, so that he can be saved. At anyone else: strikes at once.
@@ -275,14 +370,14 @@ namespace Jam.Core
         {
             i = Boosted(u, i);
             u.Intents.Add(i);
-            Emit(Ev.Intent, u, null, i.Damage, i.Type is IntentType.Birth or IntentType.Raise ? "готовится" : AimsAtKing(u, i) ? "объявляет шах" : "готовит взрыв");
+            Emit(Ev.Intent, u, null, i.Damage, i.Type is IntentType.Birth or IntentType.Raise ? "готовится" : AimsAtKing(u, i) ? "объявляет шах" : i.Type == IntentType.Blast ? (u.Kind == Kind.DeathKnight ? "заносит косу" : "готовит взрыв") : "отрезает путь");
         }
 
         int Speed(Unit u) => u.Def.Speed;
 
         List<Cell> EnemyCells(Unit u)
         {
-            var cells = u.Kind == Kind.Queen ? Geometric(u).Where(Free).ToList() : Board.Reach(u.Cell, Speed(u), c => At(c) != null).ToList();
+            var cells = u.Kind is Kind.Queen or Kind.Algorithm or Kind.ShadowKnight ? Geometric(u).Where(Free).ToList() : Board.Reach(u.Cell, Speed(u), c => At(c) != null).ToList();
             Tied(u, cells).Add(u.Cell);
             return cells;
         }
@@ -308,16 +403,17 @@ namespace Jam.Core
         }
 
         // Every blow u could show from every cell it can reach, with how good it is.
-        List<(Cell cell, Intent intent, Unit victim, int steps, double score)> Plans(Unit u)
+        List<(Cell cell, Intent intent, Unit victim, int steps, double score, List<Unit> foes)> Plans(Unit u)
         {
-            var list = new List<(Cell, Intent, Unit, int, double)>();
+            var list = new List<(Cell, Intent, Unit, int, double, List<Unit>)>();
             if (u.Def.Damage <= 0 || Turn == 0) return list;   // nobody is hurt before the player's first turn
             var taunt = Taunter(u);
             var home = u.Cell;
             int aimed = Alive(Side.Enemy).Count(e => e != u && e.Intents.Any(i => King != null && HitCells(e, i).Contains(King.Cell)));
             foreach (var cell in EnemyCells(u))
             {
-                if (!planning && EnemyAp < WalkCost(u, cell) + Defs.AttackCost) continue;
+                if (!planning && !free && EnemyAp < WalkCost(u, cell) + Defs.AttackCost) continue;
+                double fork = MindLevel == Mind.Grandmaster && Threatened(u, cell) >= 2 ? 2.5 : 0;   // two under its blow: one of them falls next turn
                 u.Cell = cell;   // try it from there; put back below
                 foreach (var intent in Blows(u))
                 {
@@ -329,11 +425,11 @@ namespace Jam.Core
                     double score = 0;
                     foreach (var t in foes) score += Worth(u, t, intent);
                     score -= hit.Count(t => t.Side == Side.Enemy) * 10;
-                    score += Guards(cell);
+                    score += Guards(cell) + fork;
                     score -= 0.15 * home.Distance(cell) + Risk(u, cell);
                     if (!cell.Equals(home)) score -= 0.6;   // a point a friend could use
                     score += Random.NextDouble();
-                    list.Add((cell, intent, foes[0], home.Distance(cell), score));
+                    list.Add((cell, intent, foes[0], home.Distance(cell), score, foes));
                 }
             }
             u.Cell = home;
@@ -347,16 +443,25 @@ namespace Jam.Core
             {
                 case Kind.Slime:
                 case Kind.SmallSlime:
+                case Kind.DeathKnight:
+                case Kind.ShadowRook:
+                case Kind.ShadowKnight:
+                case Kind.ShadowPawn:
                     foreach (var (dx, dy) in All) yield return new Intent(IntentType.Strike, u.Cell.Plus(dx, dy), d);
                     break;
                 case Kind.Archer:
+                case Kind.Warden:
                     foreach (var (dx, dy) in All) yield return new Intent(IntentType.Shot, u.Cell, d, dx, dy, ArcherRange);
                     break;
                 case Kind.Necromancer:
                     foreach (var (dx, dy) in All) yield return new Intent(IntentType.Shot, u.Cell, d, dx, dy, MageRange);
                     break;
                 case Kind.Queen:
+                case Kind.Algorithm:
                     foreach (var (dx, dy) in All) yield return new Intent(IntentType.Shot, u.Cell, d, dx, dy, QueenRange, bounces: queenRicochet);
+                    break;
+                case Kind.ShadowBishop:
+                    foreach (var (dx, dy) in Diagonal) yield return new Intent(IntentType.Shot, u.Cell, d, dx, dy, ArcherRange);
                     break;
                 case Kind.Mage:
                     foreach (var p in Alive(u.Side == Side.Player ? Side.Enemy : Side.Player)) if (p.Cell.Near(u.Cell) <= MageRange && Sees(u.Cell, p.Cell)) yield return new Intent(IntentType.Blast, p.Cell, d, range: 1);
@@ -426,18 +531,23 @@ namespace Jam.Core
             if (!q.Called && q.Hp * 2 <= q.MaxHp)
             {
                 q.Called = true;
-                Emit(Ev.Say, q, null, 0, "Лич: «Встаньте, мои верные!»");
+                Emit(Ev.Say, q, null, 0, q.Kind == Kind.Algorithm ? "Архилич: «Пешки. У меня их всегда больше.»" : "Архилич: «Вставайте, двое. Она устала.»");
                 foreach (var c in Cells().Where(Free).OrderBy(c => c.Distance(q.Cell)).ThenByDescending(c => c.Y).Take(2).ToList())
-                    Emit(Ev.Spawn, Add(Side.Enemy, Kind.Swordsman, c), q);
+                {
+                    var s = Add(Side.Enemy, q.Kind == Kind.Algorithm ? Kind.ShadowPawn : Kind.Swordsman, c);
+                    s.Called = true;
+                    Emit(Ev.Spawn, s, q);
+                }
             }
             if (Turn == 0) return;   // nobody is hurt before the player's first turn
             // the next one in order that has rested, is paid for and has a use; the second-blow ones wait for the first blow
-            for (int k = 0; k < QueenMoves.Count; k++)
+            int from = q.Counter, used = 0;
+            for (int k = 0; k < QueenMoves.Count && used < QueenPerTurn; k++)
             {
-                var a = QueenMoves[(q.Counter + k) % QueenMoves.Count];
+                var a = QueenMoves[(from + k) % QueenMoves.Count];
                 if (QueenRests(q, a) > 0 || EnemyAp < AbilityCost(q, a)) continue;
-                if (a is Ability.Trample or Ability.Dash or Ability.Sacrifice) { queenMove = a; return; }
-                if (QueenDoes(q, a)) return;
+                if (a is Ability.Trample or Ability.Dash or Ability.Sacrifice) { queenMove ??= a; continue; }   // only if it comes to it: not one of her two
+                if (QueenDoes(q, a)) used++;
             }
         }
 
@@ -446,11 +556,11 @@ namespace Jam.Core
         // Pays, says what it is and sends the ability to rest.
         int Learned(Unit q, Ability a)
         {
-            int cost = AbilityCost(q, a);
+            int cost = AbilityCost(q, a);   // from the enemies' points, as the player pays from his: free tricks made her unbeatable (bot: 0-7%)
             Pay(cost);
             q.RestTill[a] = Turn + 1 + QueenRest;
             q.Counter = QueenMoves.IndexOf(a) + 1;
-            Emit(Ev.Say, q, null, 0, "Маршал: " + Defs.Abilities[a].Name);
+            Emit(Ev.Say, q, null, (int)a + 1, (q.Kind == Kind.Algorithm ? "Архилич: " : "Герцогиня: ") + Defs.Abilities[a].Name);   // the amount says which, for the card
             return cost;
         }
 
@@ -478,8 +588,8 @@ namespace Jam.Core
                         .OrderByDescending(Hit).Cast<Cell?>().FirstOrDefault();
                     if (c == null) return false;
                     int power = Defs.ExplosionDamage(Learned(q, a));
-                    q.Attacked = true;   // shown a turn ahead, like a check: so many points at once would leave no answer
-                    Show(q, new Intent(IntentType.Blast, c.Value, power, range: BlastRadius));
+                    q.Attacked = true;   // at once: shown a moment before it lands, no time to run
+                    Execute(q, new Intent(IntentType.Blast, c.Value, power, range: BlastRadius));
                     return true;
             }
             return false;
@@ -488,7 +598,7 @@ namespace Jam.Core
         // The abilities that show a second blow come after the first one is chosen.
         void QueenAfter(Unit q)
         {
-            if (queenMove is not { } a || EnemyAp < AbilityCost(q, a)) return;
+            if (queenMove is not { } a) return;
             queenMove = null;
             int v = Defs.Value(a, Math.Max(1, Level(a)));
             if (a == Ability.Trample)
@@ -499,19 +609,20 @@ namespace Jam.Core
                 if (AimsAtKing(q, ring)) Show(q, ring); else Execute(q, ring);
                 return;
             }
+            Intent Second() => Blows(q).FirstOrDefault(i => HitCells(q, i).Select(At).Any(t => t != null && t.Side == Side.Player && t.Kind != Kind.King && !t.Cloaked));
             if (a == Ability.Sacrifice)
-            {
-                var m = Alive(Side.Enemy).FirstOrDefault(e => e != q);
+            {   // only to pay for a blow she has, and never the hall's master: the weakest of hers goes
+                if (EnemyAp >= Defs.AttackCost || EnemyAp + v < Defs.AttackCost || Second() == null) return;
+                var m = Alive(Side.Enemy).Where(e => e != q && !Defs.Boss(e.Kind)).OrderBy(e => e.Hp).FirstOrDefault();
                 if (m == null) return;
                 Learned(q, a);
                 m.Hp = 0;
                 Die(m, null);
                 Pay(-v);
             }
-            Intent Second() => Blows(q).FirstOrDefault(i => HitCells(q, i).Select(At).Any(t => t != null && t.Side == Side.Player && t.Kind != Kind.King && !t.Cloaked));
             if (a == Ability.Dash)
             {
-                if (EnemyAp < AbilityCost(q, a) + Defs.AttackCost || Second() == null) return;   // nothing to gain
+                if (EnemyAp < Defs.AttackCost || Second() == null) return;   // nothing to gain
                 Learned(q, a);
             }
             if (EnemyAp < Defs.AttackCost || Phase != Phase.Enemy) return;

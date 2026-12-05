@@ -75,7 +75,7 @@ namespace Jam.Core
                     for (int far = ranged ? Far : u.Def.Speed; far > 0; far--)
                     {
                         var n = c.Plus(dx, dy);
-                        if (!Board.InBounds(n) || Board.IsBlocked(n) || (!ranged && !Board.CanStep(c, n))) break;
+                        if (!Board.InBounds(n) || (ranged ? Board.StopsSight(n) : Board.IsBlocked(n) || !Board.CanStep(c, n))) break;
                         if (At(n) is { } t) { if (t.Side != u.Side) list.Add(n); break; }
                         list.Add(n);
                         c = n;

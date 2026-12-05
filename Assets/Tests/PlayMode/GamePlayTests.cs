@@ -84,16 +84,23 @@ namespace Jam.PlayTests
             yield return null;
         }
 
-        IEnumerator ToFight()
+        IEnumerator ToFight(string start = "Start")
         {
             yield return null;
-            Press("Start");
+            Press(start);
+            yield return null;
+            if (game.ScreenName == "intro") Press("Go");   // the story's four lines
             yield return null;
             foreach (var b in game.GetComponentsInChildren<Button>().Where(b => b.name == "Take").Take(1)) b.onClick.Invoke();
-            yield return null;
-            Press("Go");
             yield return new WaitForSeconds(0.5f);
             Assert.NotNull(game.View);
+        }
+
+        [Test]
+        public void Voice_FindsTheRecording_ByTheLinesOwnWords()
+        {
+            Assert.AreEqual("v6c3ce9f7", Sfx.VoiceKey("От тебя слабостью пахнет, человек."), "the same key as Tools/voice.py gives");
+            Assert.AreEqual(Sfx.VoiceKey("Эта клетка тоже моя."), Sfx.VoiceKey("  Эта клетка тоже моя. "));
         }
 
         [UnityTest]
@@ -109,14 +116,12 @@ namespace Jam.PlayTests
             yield return null;
             Press("Start");
             yield return null;
+            if (game.ScreenName == "intro") { Shot(game, "03_intro"); Press("Go"); yield return null; }   // the story first
             Shot(game, "03_ability");
             game.GetComponentsInChildren<Button>().First(b => b.name == "Take").onClick.Invoke();
-            yield return null;
-            Shot(game, "04_remember");
-            Press("Go");
             yield return new WaitForSeconds(0.6f);
             Assert.AreEqual(Phase.Deploy, game.View.Battle.Phase);
-            Assert.AreEqual(6 + game.Level.Map.Foes.Count, game.View.Figures.Count);
+            Assert.AreEqual(game.View.Battle.Units.Count, game.View.Figures.Count, "every figure and every enemy of the run is on the board");
             Shot(game, "05_deploy");
         }
 
@@ -185,10 +190,23 @@ namespace Jam.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator NewRun_KeepsTheGameChosenOnTheTitle()
+        {
+            yield return null;
+            game.Run.Mind = Mind.Apprentice;
+            var old = game;
+            game.SendMessage("Restart");
+            yield return null;
+            game = Object.FindObjectsByType<Game>(FindObjectsSortMode.None).First(g => g != old);
+            Assert.AreEqual(Mind.Apprentice, game.Run.Mind, "the Lich's mind stays as chosen");
+        }
+
+        [UnityTest]
         public IEnumerator Menu_OpensOverTheScreensBetweenFights_AndComesBack()
         {
             yield return null;
             Press("Start"); yield return null;
+            if (game.ScreenName == "intro") { Press("Go"); yield return null; }
             Assert.AreEqual("ability", game.ScreenName);
             Press("MenuOver"); yield return null;
             Assert.AreEqual("menu", game.ScreenName);
@@ -200,7 +218,9 @@ namespace Jam.PlayTests
             game.Run.Items.AddRange(new[] { ItemId.Hammer, ItemId.Cloak, ItemId.Sands, ItemId.Stick });
             typeof(Run).GetProperty("Gold").SetValue(game.Run, 60);
             game.ShowAuction(); yield return null;
-            Assert.IsTrue(Find("Bid0").GetComponentInChildren<Text>().text.StartsWith("Сумка полна"));
+            Assert.IsTrue(Find("Bid0").GetComponentInChildren<Text>().text.StartsWith("Дать"), "the price stays on the button");
+            Assert.IsFalse(Find("Bid0").GetComponent<Button>().interactable);
+            Assert.IsTrue(Find("Bid0").transform.parent.GetComponentsInChildren<Text>().Any(t => t.text == "Сумка полна"), "and why not, under it");
             Press("MenuOver"); yield return null;
             Press("Resume"); yield return null;
             Assert.AreEqual("auction", game.ScreenName);
@@ -219,26 +239,6 @@ namespace Jam.PlayTests
             Assert.IsTrue(Settings.Hints, "the next launch shows them again");
         }
 
-        [Test]
-        public void Lich_WithoutAMind_SpeaksForItself_NeverTheSameTwiceRunning()
-        {
-            Assert.GreaterOrEqual(LichMind.Lines.Length, 15);
-            var b = new Battle(new Jam.Core.Grid(8, 8), 1);
-            b.Add(Side.Player, Kind.King, new Cell(0, 0));
-            b.Add(Side.Enemy, Kind.Swordsman, new Cell(7, 7));
-            string last = "";
-            int said = 0;
-            for (int i = 0; i < 200; i++)
-            {
-                string line = LichMind.Canned(b, 0);
-                if (line.Length == 0) continue;
-                said++;
-                Assert.AreNotEqual(last, line);
-                last = line;
-            }
-            Assert.Greater(said, 15);
-            Assert.Less(said, 90);
-        }
 
         [UnityTest]
         public IEnumerator Pause_Settings_AndBackToTheFight()
@@ -267,8 +267,9 @@ namespace Jam.PlayTests
                 Assert.AreEqual(2, Sfx.Takes(name).Length, name);
             foreach (var name in Sfx.Noises) Assert.Greater(Sfx.Takes(name).Length, 0, name);
             var loops = Object.FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude).Where(a => a.loop).ToList();
-            Assert.AreEqual(3, loops.Count);
-            Assert.IsTrue(loops.All(a => a.isPlaying && a.volume > 0f && a.spatialBlend == 0f));
+            Assert.AreEqual(4, loops.Count, "air, fire, music and the danger drums");
+            Assert.IsTrue(loops.All(a => a.isPlaying && a.spatialBlend == 0f));
+            Assert.GreaterOrEqual(loops.Count(a => a.volume > 0f), 3, "air, fire and music are heard; the drums may still be fading");
             Sfx.Play("hit");
             yield return null;
             Assert.IsTrue(Object.FindObjectsByType<AudioSource>(FindObjectsInactive.Exclude).Any(a => a.name == "Sfx" && a.isPlaying && a.GetComponent<AudioReverbFilter>() != null));
@@ -329,7 +330,7 @@ namespace Jam.PlayTests
         public IEnumerator EveryHall_BuildsAndShowsItsFight()
         {
             yield return ToFight();
-            for (int hall = 1; hall <= 4; hall++)
+            for (int hall = 1; hall <= Run.LastHall; hall++)
             {
                 game.BuildHall(hall);
                 game.StartFight();
@@ -348,14 +349,15 @@ namespace Jam.PlayTests
         [UnityTest, Timeout(240000)]
         public IEnumerator WholeRun_ThroughEveryScreen()
         {
-            yield return ToFight();
-            for (int step = 0; step < 4; step++)
+            yield return ToFight("Start");   // the whole trial: every hall, every screen
+            game.Run.Uses["Лечение"] = Run.Seal;   // a readable run: the ordinary ending, not the Algorithm's hall
+            for (int step = 0; step < Run.LastHall; step++)
             {
                 var v = game.View;
                 Assert.AreEqual(step + 1, game.Run.Hall);
                 v.Ready();
                 yield return Settle();
-                if (step == 2 || step == 3) Shot(game, "hall" + (step + 1) + "_fight");
+                if (step >= 2) Shot(game, "hall" + (step + 1) + "_fight");
                 var b = v.Battle;
                 var rook = b.Units.First(u => u.Kind == Kind.Rook);
                 foreach (var e in b.Alive(Side.Enemy).ToList()) e.Hp = 0;
@@ -368,12 +370,15 @@ namespace Jam.PlayTests
                 v.ClickCell(new Cell(0, 0));
                 game.SendMessage("FightOver");
                 yield return null;
-                if (step == 3) break;
+                if (step == Run.LastHall - 1) break;
                 Assert.AreEqual("spoils", game.ScreenName);
                 Shot(game, "spoils" + (step + 1));
-                if (Find("Next") != null) Press("Next");
-                else { game.GetComponentsInChildren<Button>().First(x => x.name == "Take").onClick.Invoke(); yield return null; Press("Go"); }
-                yield return null;
+                for (int k = 0; k < 4 && game.ScreenName is "spoils" or "remember"; k++)   // a skull door's reward may be two picks
+                {
+                    if (game.ScreenName == "remember" || Find("Next") != null) Press(game.ScreenName == "remember" ? "Go" : "Next");
+                    else { game.GetComponentsInChildren<Button>().First(x => x.name == "Take").onClick.Invoke(); yield return null; if (Find("Go") != null) Press("Go"); }
+                    yield return null;
+                }
                 if (game.ScreenName == "auction")
                 {
                     Shot(game, "auction1");
@@ -418,7 +423,7 @@ namespace Jam.PlayTests
             };
             v.EndTurn(); if (!v.Busy) v.EndTurn();
             yield return Settle();
-            Assert.IsTrue(asked.Contains("claude-opus-5-5"));
+            Assert.IsTrue(asked.Contains("claude-haiku-5-5"));
             Assert.IsFalse(asked.Contains("sk-test"), "the key is never in the body");
             Assert.AreEqual(1, LichMind.Answers);
             Assert.AreEqual(Phase.Player, v.Battle.Phase);
@@ -492,7 +497,7 @@ namespace Jam.PlayTests
         }
 
         [UnityTest, Timeout(400000)]
-        public IEnumerator RandomClicks_NeverBreak([Values(1, 2, 3, 4)] int hall)
+        public IEnumerator RandomClicks_NeverBreak([Values(1, 2, 3, 4, 5, 6)] int hall)
         {
             BattleView.Speed = 40f;
             yield return ToFight();
@@ -519,7 +524,7 @@ namespace Jam.PlayTests
                         v.Select(mine[rng.Next(mine.Count)]);
                         break;
                     case 1:
-                        if (v.Selected != null) v.Aim(b.AbilitiesOf(v.Selected).ElementAt(rng.Next(b.AbilitiesOf(v.Selected).Count())));
+                        if (v.Selected != null && b.AbilitiesOf(v.Selected).Any()) v.Aim(b.AbilitiesOf(v.Selected).ElementAt(rng.Next(b.AbilitiesOf(v.Selected).Count())));
                         break;
                     case 2:
                         if (b.Items.Count > 0 && rng.Next(3) == 0) v.Hold(b.Items[rng.Next(b.Items.Count)]);

@@ -11,7 +11,7 @@ namespace Jam
     public class TableCamera : MonoBehaviour
     {
         public const float Pitch = 54f, Fov = 40f, MinZoom = 0.55f, MaxZoom = 1.7f, Margin = 0.97f;
-        public const float UiBottom = 0.15f;   // the share of the screen's height the UI covers
+        public const float UiBottom = 0.15f, UiTop = 0.16f;   // the share of the screen's height the UI covers, below and above
         const float Damp = 9f, KeySpeed = 7f, YawStep = 45f, DragPixels = 8f, DoorPitch = 24f, DoorSeconds = 1.2f;
         public Bounds Board;
         public Vector2 Roam = new(4f, 3f);   // how far (m, x and z) the view may slide from Board's centre
@@ -82,6 +82,7 @@ namespace Jam
 
         public void Turn(int steps) => Yaw += steps * YawStep;
         public void Zoom(float k) => zoom = Mathf.Clamp(k, MinZoom, MaxZoom);
+        public float ZoomLevel => zoom;
 
         public void Slide(Vector3 by)
         {
@@ -102,9 +103,10 @@ namespace Jam
             if (cam == null) cam = GetComponent<Camera>();
             cam.fieldOfView = Fov;
             var rot = Quaternion.Euler(Pitch, yawNow, 0f);
-            float d = FitDistance(Board, Fov, cam.aspect, Pitch, 1f - ui) * zoomNow * (1f + 0.16f * Mathf.Abs(Mathf.Sin(2f * yawNow * Mathf.Deg2Rad)));   // a turned board is wider
+            float top = ui > 0f ? UiTop : 0f;
+            float d = FitDistance(Board, Fov, cam.aspect, Pitch, 1f - ui - top) * zoomNow * (1f + 0.16f * Mathf.Abs(Mathf.Sin(2f * yawNow * Mathf.Deg2Rad)));   // a turned board is wider
             // Board's centre sits in the middle of what the UI leaves free: half of it above the screen's middle
-            float below = ui * d * Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad) / Mathf.Sin(Pitch * Mathf.Deg2Rad);
+            float below = (ui - top) * d * Mathf.Tan(Fov * 0.5f * Mathf.Deg2Rad) / Mathf.Sin(Pitch * Mathf.Deg2Rad);
             var look = Board.center + panNow - Quaternion.Euler(0f, yawNow, 0f) * Vector3.forward * below;
             var eye = look - rot * Vector3.forward * d;
             if (doorsNow > 0f)

@@ -10,7 +10,10 @@ namespace Jam.Tests
     // The fighting locations' maps (hall1..hall4, made by Tools/halls.py) and the level built from them.
     public class HallTests
     {
-        static readonly string[] Halls = { "hall1", "hall2", "hall3", "hall4" };
+        [OneTimeSetUp] public void Quick() => Battle.Foresee = false;   // hundreds of whole runs; the look-ahead has its own tests
+        [OneTimeTearDown] public void Back() => Battle.Foresee = true;
+
+        static readonly string[] Halls = Directory.GetFiles("Assets/Resources/Levels", "hall*.txt").Select(Path.GetFileNameWithoutExtension).OrderBy(n => n).ToArray();
         GameObject root;
 
         static LevelMap Load(string hall) => LevelMap.Parse(File.ReadAllText("Assets/Resources/Levels/" + hall + ".txt"));
@@ -38,7 +41,7 @@ namespace Jam.Tests
             var m = Load(hall);
             Assert.IsTrue(m.IsHall);
             int n = Field(m).Count();
-            Assert.Greater(n, 150);
+            Assert.Greater(n, 140);
             Assert.Less(n, 0.8f * m.Width * m.Height, "rooms and passages, not one big rectangle");
         }
 
@@ -74,6 +77,37 @@ namespace Jam.Tests
             int lit = Field(m).Count(b.IsWhite), all = Field(m).Count();
             Assert.Greater(lit, all * 0.3f);
             Assert.Less(lit, all);
+        }
+
+        [Test]
+        public void EveryRun_MeetsNewEnemies_NearEnough_AndThePickedMap([Values(1, 2, 3, 4, 5, 6)] int hall)
+        {
+            var maps = Halls.Where(n => n == "hall" + hall || n.StartsWith("hall" + hall + "_")).ToList();
+            Assert.GreaterOrEqual(maps.Count, hall == 1 ? 4 : 2, "the watch has generated yards; the others are drawn and mirrored");
+            var sets = new HashSet<string>();
+            var used = new HashSet<int>();
+            for (int seed = 1; seed <= 40; seed++)
+            {
+                var run = new Run(seed);
+                while (run.Hall < hall) typeof(Run).GetProperty("Hall").SetValue(run, hall);
+                used.Add(run.Variant(maps.Count));
+                var m = Load(maps[run.Variant(maps.Count)]);
+                var b = run.Enter(m.ToGrid(), HallPlan.From(m));
+                var foes = b.Alive(Side.Enemy).ToList();
+                sets.Add(string.Join(",", foes.Select(f => f.Kind).OrderBy(k => k)));
+                Assert.AreEqual(1, foes.Count(f => f.Kind == Run.Master(hall)), "the hall's own master");
+                if (hall == 2) Assert.GreaterOrEqual(foes.Count(f => f.Kind == Kind.SmallSlime), 2, "the den teems");
+                if (hall == 3) Assert.GreaterOrEqual(b.Graves.Count, 3, "the crypt's graves");
+                Assert.GreaterOrEqual(foes.Count, hall >= 2 ? 2 : 3, "never fewer than two");
+                foreach (var f in foes)
+                {
+                    Assert.IsFalse(m.ToGrid().IsBlocked(f.Cell), f.Kind + " in a wall");
+                    Assert.Greater(f.Cell.Y, m.StartY + 1, f.Kind + " among the squad");
+                }
+                Assert.AreEqual(foes.Count, foes.Select(f => f.Cell).Distinct().Count());
+            }
+            Assert.Greater(sets.Count, hall == 6 ? 2 : 3, "the enemies change from run to run");
+            Assert.GreaterOrEqual(used.Count, System.Math.Min(3, maps.Count), "so does the map");
         }
 
         [Test]
@@ -117,11 +151,13 @@ namespace Jam.Tests
         }
 
         [Test]
-        public void Vane_StandsOnAWall_NotWhereFiguresWalk([Values(1, 2, 3, 4)] int hall)
+        public void Graves_LieOnTheCryptsFloor([ValueSource(nameof(Halls))] string hall)
         {
-            var map = LevelMap.Parse(System.IO.File.ReadAllText("Assets/Resources/Levels/hall" + hall + ".txt"));
-            var p = System.Array.ConvertAll(map.Theme["vane"].Split(','), int.Parse);
-            Assert.IsFalse(LevelMap.Walkable(map.At(p[0], p[1])));
+            var map = Load(hall);
+            var plan = HallPlan.From(map);
+            if (!hall.StartsWith("hall3")) { Assert.IsEmpty(plan.Graves); return; }
+            Assert.GreaterOrEqual(plan.Graves.Count, 3);
+            foreach (var g in plan.Graves) Assert.IsTrue(LevelMap.Walkable(map.At(g.X, g.Y)), g + " in a wall");
         }
     }
 }

@@ -1,0 +1,77 @@
+# Зал 7 — «Сердце Алгоритма»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WW....................WW
+WW.F................F.WW
+WW....................WW
+WW..S..............S..WW
+WW....................WW
+WW....................WW
+WW.F................F.WW
+WW....................WW
+WW..S..............S..WW
+WW....................WW
+WW....................WW
+W......................W
+W......................W
+WwwwwwwwwwwwwwwwwwwwwwwW
+[height]
+555555555555555555555555
+555550055550055550055555
+555550055550055550055555
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+550000000000000000000055
+500000000000000000000005
+500000000000000000000005
+511111111111111111111115
+[start]
+8 1 8
+[foes]
+Algorithm 11 11
+ShadowRook 8 11
+ShadowKnight 9 11
+ShadowBishop 13 11
+ShadowPawn 10 10
+ShadowPawn 13 10
+[doors]
+5 14
+11 14
+17 14
+[theme]
+void #050C12
+shade #1C3442
+sky #3A6A80
+equator #234050
+ground #0A1820
+key #9FE8FF
+fire #7FE8FF
+glow #5FE0FF
+haze #1F5A70
+ember #9FF0FF
+gate #9FE8FF
+doors sealed
+[props]
+BannerViolet 3 13.43 0 1.0
+Torch 9 13.43 0 1.35
+BannerViolet 15 13.43 0 1.0
+Torch 21 13.43 0 1.35
+StatueKing 4 10 0 0 1
+StatueQueen 19 10 0 0 1
+StatueKing 4 5 0 0 1
+StatueQueen 19 5 120 0 1
+Torch 1 2.43 0 1.35
+Crystal1 3 13 0 0 0.8
+Crystal2 20 13 90 0 0.8
+Candles 4 2
+Candles 19 2

@@ -1,0 +1,64 @@
+# Зал 1 — «Сторожевой зал»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+W....................WWW
+W.....,,,,ww.........WWW
+W.....,,,,...........WWW
+W.....F......ww....S.WWW
+W..F.................WWW
+Wwww..wwwwww..www....WWW
+WWF...............F...WW
+WW....................WW
+WW....................WW
+WW....................WW
+WW.S..................WW
+WWwwwwwwwwwwwwwwwwwwwwWW
+[height]
+444444444444444444444444
+444440044440044440044444
+444440044440044440044444
+400000000000000000000444
+400000000011000000000444
+400000000000000000000444
+400000000000011000000444
+400000000000000000000444
+411100111111001110000444
+420000000000000000000044
+430000000000000000000044
+430000000000000000000044
+440000000000000000000044
+440000000000000000000044
+441111111111111111111144
+[start]
+13 1 8
+[foes]
+Warden 18 7
+Swordsman 6 7
+Archer 8 8
+Swordsman 17 10
+[doors]
+5 12
+11 12
+17 12
+[theme]
+void #22161F
+fire #FF9A4A
+glow #FF9A4A
+haze #8A4230
+gate #FFB860
+ember #FFB060
+[props]
+Torch 1 11.43 0 1.35
+BannerRed 3 11.43 0 1.0
+Torch 9 11.43 0 1.35
+Column 19 8 0 0 0.8
+Torch 21 5.43 0 1.35
+ColumnStump 3 1 120 0 1
+Rubble 7 4 200
+Bones 11 5 90
+Candles 20 8 0
+Rubble 15 11 90
+Bones 9 10 40
+RubblePile 19 6 90

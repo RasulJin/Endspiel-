@@ -130,7 +130,8 @@ namespace Jam.Core
             {
                 var c = new Cell(x, y);
                 g.SetLevel(c, Level(x, y));
-                if (!Walkable(At(x, y))) g.Block(c);
+                if (At(x, y) is ' ' or '~') g.Hole(c);   // the void below, a pool: shots fly over
+                else if (!Walkable(At(x, y))) g.Block(c);
                 if (IsStair(At(x, y))) g.SetStair(c);
             }
             return g;

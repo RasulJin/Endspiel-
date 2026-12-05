@@ -17,6 +17,12 @@ namespace Jam.Editor
         static void Build(string path, BuildTarget target)
         {
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+            PlayerSettings.bundleVersion = "1.0";
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.defaultScreenWidth = 1600;   // in a window
+            PlayerSettings.defaultScreenHeight = 900;
+            PlayerSettings.runInBackground = true;      // Alt+Tab doesn't cut off a question to the Lich's mind
+            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { AssetDatabase.LoadAssetAtPath<UnityEngine.Texture2D>("Assets/Icon.png") }, IconKind.Any);   // Tools/icon.py
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { ProjectSetup.ScenePath },

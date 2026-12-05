@@ -1,0 +1,87 @@
+# Зал 3 — «Костяной склеп»: made by Tools/halls.py, change it there
+[map]
+WWWWWWWWWWWWWWWWWWWWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+WWWWWGGWWWWGGWWWWGGWWWWW
+W.......W.......W.....WW
+W..F....W...F...W.F...WW
+W.......W..S.S..W.....WW
+Wwww.wwwW.......Wwww.wWW
+WW....................WW
+WW..F.......S......F..WW
+WWww.wwww......wwww.wwWW
+W.....W..........W.....W
+W.....W..........W.....W
+W.....W..........W.....W
+Www.wwW..........Www.wwW
+W......................W
+W..F................F..W
+WwwwwwwwwwwwwwwwwwwwwwwW
+[height]
+444444444444444444444444
+444440044440044440044444
+444440044440044440044444
+400000004000000040000044
+400000004000000040000044
+400000004000000040000044
+411101114000000041110144
+420000000000000000000044
+430000000000000000000044
+431101111000000111101144
+400000200000000002000004
+400000300000000003000004
+400000300000000003000004
+411011400000000004110114
+400000000000000000000004
+400000000000000000000004
+411111111111111111111114
+[start]
+8 1 8
+[foes]
+Necromancer 13 12
+Swordsman 17 8
+Archer 6 12
+[doors]
+5 14
+11 14
+17 14
+[theme]
+void #10182A
+shade #2A3A55
+sky #3E5070
+equator #2A3650
+ground #141C2A
+key #8FB8FF
+fire #7FC8FF
+glow #6FB8FF
+haze #2A4A8A
+ember #9AD0FF
+gate #A0C8FF
+graves 5,12;20,12;12,10;3,5;21,5
+[props]
+Torch 1 13.43 0 1.35
+Banner 3 13.43 0 1.0
+Torch 9 13.43 0 1.35
+Banner 15 13.43 0 1.0
+Torch 21 13.43 0 1.35
+Obelisk 11 11 120 0 1
+StatuePawn 13 11 200 0 1
+ColumnFallen 12 8 0 0 1
+Torch 1 6.43 0 1.35
+Torch 17 2.43 0 1.35
+Cobweb 21 13
+Candles 10 13
+Bones 14 6 40
+Candles 1 6
+Cobweb 2 13 90
+Bones 8 8 200
+Bones 5 12 130 0 1.3
+Bones 20 12 0 0 1.3
+Bones 12 10 60 0 1.3
+Bones 3 5 60 0 1.3
+Bones 21 5 130 0 1.3
+Candle 5.3 12.3
+Candle 20.3 12.3
+Candle 12.3 10.3
+Candle 3.3 5.3
+Candle 21.3 5.3

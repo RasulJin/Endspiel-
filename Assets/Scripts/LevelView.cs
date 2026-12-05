@@ -448,14 +448,6 @@ namespace Jam
                 FireAt(at + Vector3.up * 1.1f * 1.15f, 0.75f, colour, 4.4f, 8.5f, n < 2, st);
                 n++;
             }
-            if (Map.Theme.TryGetValue("vane", out var where))
-            {
-                var p = System.Array.ConvertAll(where.Split(','), int.Parse);
-                var c = new Cell(p[0], p[1]);
-                var post = Centre(c) + Vector3.up * (wallTop[c.X, c.Y] > 0f ? wallTop[c.X, c.Y] : Top(c));
-                H("VanePost", post, 0f, null, 1.3f);
-                H("VaneArrow", post + Vector3.up * 1.17f * 1.3f, 0f, null, 1.3f);
-            }
         }
 
         // The floor's surface at a board cell's middle (half way up on a stair).
@@ -537,15 +529,16 @@ namespace Jam
             for (int i = 0; i < Fires.Count; i++)
             {
                 var b = blazes[i];
-                float f = b.Off ? 0f : k >= 1f ? 1f : Mathf.SmoothStep(0f, 1f, (k - 0.1f - 0.6f * b.Near) / 0.25f);
+                float f = b.Off ? 0f : k >= 1f ? 1f : Mathf.SmoothStep(0f, 1f, (k - 0.05f - 0.5f * b.Near) / 0.45f);
                 if (Fires[i] != null) Fires[i].intensity = b.Intensity * f;
                 if (b.Flame != null) b.Flame.localScale = b.Size * f;
             }
             if (key == null) return;
-            key.intensity = k >= 1f ? keyLevel : keyLevel * k * k;
-            RenderSettings.ambientSkyColor = k >= 1f ? sky : sky * (k * k);
-            RenderSettings.ambientEquatorColor = k >= 1f ? equator : equator * (k * k);
-            RenderSettings.ambientGroundColor = k >= 1f ? ground : ground * (k * k);
+            float a = Mathf.Lerp(0.25f, 1f, k);   // never pitch black: the hall is dim before its fires, not gone
+            key.intensity = k >= 1f ? keyLevel : keyLevel * a;
+            RenderSettings.ambientSkyColor = k >= 1f ? sky : sky * a;
+            RenderSettings.ambientEquatorColor = k >= 1f ? equator : equator * a;
+            RenderSettings.ambientGroundColor = k >= 1f ? ground : ground * a;
             RenderSettings.fogDensity = k >= 1f ? fogLevel : Mathf.Lerp(FogInDark, fogLevel, Mathf.Sqrt(k));
             RenderSettings.fogColor = k >= 1f ? fogColor : fogColor * Mathf.Lerp(0.15f, 1f, k);
             var cam = Camera.main;

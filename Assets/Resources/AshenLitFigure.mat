@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: AshenLitFigure
+  m_Shader: {fileID: 4800000, guid: 29faa508fdf2041808d1794cc26e713c, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _VERTEX_COLOR
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _ShadeWash: 0.16
+    - _DeepLevel: 0.66
+    - _BandSoftness: 0.1
+    - _Dissolve: 0
+    - _EdgeWidth: 0.06
+    - _FireBands: 2
+    - _FireGain: 1
+    - _GrainScale: 6
+    - _GrainStrength: 0.04
+    - _HatchScale: 12
+    - _HatchStrength: 0.12
+    - _LightReach: 7
+    - _LightTint: 0.3
+    - _OutlineWidth: 0.012
+    - _RimPower: 5
+    - _VertexColor: 1
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _EdgeColor: {r: 4, g: 1.664, b: 0.408, a: 1}
+    - _OutlineColor: {r: 0.101999976, g: 0.06299998, b: 0.081999965, a: 1}
+    - _RedBalance: {r: 1, g: 1, b: 1, a: 1}
+    - _RimColor: {r: 0.1, g: 0.08, b: 0.13, a: 1}
+    - _ShadeColor: {r: 0.28999996, g: 0.20799997, b: 0.31399998, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -20,7 +20,7 @@ namespace Jam.Core
     public sealed partial class Battle
     {
         Dictionary<int, EnemyOption> orders;
-        readonly HashSet<int> obeyed = new();   // who has done what it was told this turn
+        HashSet<int> obeyed = new();   // who has done what it was told this turn
         bool planning;   // only weighing: the points aren't counted
         Dictionary<Cell, List<(int id, int damage, bool afterMove)>> threats = new();
 
@@ -48,11 +48,12 @@ namespace Jam.Core
         double Risk(Unit u, Cell c)
         {
             double risk = InAllyFire(u, c) ? 16 : 0;
+            if (stance.Spread > 0) risk += stance.Spread * Around(c).Count(x => At(x) is { Side: Side.Enemy } e && e != u);   // one blast, one ricochet: not all of them
             int d = Danger(c);
             if (d == 0) return risk;
-            double care = u.Kind switch { Kind.Archer or Kind.Mage or Kind.Necromancer => 0.4, Kind.Captain or Kind.Queen => 0.15, _ => 0.2 };
-            if (Alive(Side.Enemy).Count() == 1) care *= 0.4;   // the last one has nothing to wait for
-            return risk + care * (Math.Min(d, u.Hp) + (d >= u.Hp ? 6 : 0));
+            double care = u.Kind switch { Kind.Archer or Kind.Mage or Kind.Necromancer or Kind.Warden => 0.4, Kind.Captain or Kind.Queen => 0.15, _ => 0.2 };
+            if (MindLevel == Mind.Apprentice || Alive(Side.Enemy).Count() <= 2 || Turn > 10) care *= 0.3;   // the last ones, a long fight, a pupil: nothing to wait for
+            return risk + stance.Care * care * (Math.Min(d, u.Hp) + (d >= u.Hp ? 6 : 0));
         }
 
         // Where another enemy's shown blow will land: standing there gets you hit by your own.
@@ -60,6 +61,16 @@ namespace Jam.Core
 
         // Standing on a relic keeps a pawn from it.
         double Guards(Cell c) => relics.ContainsKey(c) && Alive(Side.Player).Any(p => p.Kind == Kind.Pawn && p.Cell.Distance(c) <= 6) ? 1.5 : 0;
+
+        // How many of the player's figures this enemy would have under its blow from that cell: two at once is a fork.
+        int Threatened(Unit u, Cell c)
+        {
+            var home = u.Cell;
+            u.Cell = c;
+            int n = Blows(u).SelectMany(i => HitCells(u, i)).Select(At).Where(t => t is { Side: Side.Player, Cloaked: false } && t.Kind != Kind.King).Distinct().Count();
+            u.Cell = home;
+            return n;
+        }
 
         // ---- how good a blow is
 
@@ -74,6 +85,99 @@ namespace Jam.Core
             return w;
         }
 
+        // ---- the team's blow
+
+        // The figure worth most that some of these can finish this turn with the points they have, and who strikes (the
+        // weaker blows first, the finisher last). Each one's best blow at it from any cell it can reach.
+        public (Unit target, List<Unit> who) Focus(List<Unit> left)
+        {
+            Unit best = null;
+            List<Unit> bestWho = null;
+            double bestValue = 0;
+            foreach (var t in Alive(Side.Player).Where(t => !t.Cloaked && t.Kind != Kind.King && !t.Thorns))
+            {
+                var offers = new List<(Unit u, int damage, int cost)>();
+                foreach (var u in left.Where(u => u.Alive && u.Def.Damage > 0 && !u.Attacked && u.Intents.Count == 0 && Taunter(u) == null))
+                {
+                    var p = Plans(u).Where(x => x.foes.Contains(t) && !AimsAtKing(u, x.intent)).OrderByDescending(x => x.intent.Damage).ThenBy(x => x.steps).FirstOrDefault();
+                    if (p.intent != null) offers.Add((u, p.intent.Damage + u.OrderBonus + u.TurnBonus, WalkCost(u, p.cell) + Defs.AttackCost));
+                }
+                int sum = 0, points = EnemyAp;
+                var who = new List<Unit>();
+                foreach (var o in offers.OrderByDescending(o => o.damage).ThenBy(o => o.cost))
+                {
+                    if (sum >= t.Hp || o.cost > points) continue;
+                    sum += t.Guard ? (o.damage + 1) / 2 : o.damage;
+                    points -= o.cost;
+                    who.Add(o.u);
+                }
+                if (sum < t.Hp) continue;
+                double value = t.MaxHp + t.Def.Damage * 1.5 - (EnemyAp - points) * 0.5 + (relics.Keys.Any(r => r.Distance(t.Cell) <= 3) && t.Kind == Kind.Pawn ? 4 : 0);
+                if (value > bestValue) { bestValue = value; best = t; bestWho = who; }
+            }
+            if (best == null) return (null, null);
+            bestWho.Reverse();   // the weaker blows first, the finisher last
+            return (best, bestWho);
+        }
+
+        // For the mind above: who can be finished now, and by whom.
+        public List<string> KillPlans()
+        {
+            kingOpen = Turn - kingAimed >= 2;
+            MapThreats();
+            planning = false;
+            var left = Alive(Side.Enemy).Where(u => u.Stunned == 0).ToList();
+            var plans = new List<string>();
+            var (t, who) = Focus(left);
+            if (t != null) plans.Add(t.Def.Name + " " + t.Cell + " (здоровье " + t.Hp + "): добьют враги " + string.Join(", ", who.Select(u => u.Id)) + ", поставь их приказы первыми");
+            return plans;
+        }
+
+        // ---- the mating net
+
+        // A lone check is easy to step out of. With the king in check, the others shut his ways out: each shows a blow on a
+        // free cell he could flee to (it lands after the player's turn on whoever stands there), the one shutting most first.
+        void Net(List<Unit> left)
+        {
+            if (MindLevel == Mind.Apprentice) return;   // a pupil checks, but doesn't mate
+            var king = King;
+            if (king == null || !king.Alive || !Check) return;
+            var shut = new HashSet<Cell>(Alive(Side.Enemy).SelectMany(e => e.Intents.SelectMany(i => ShownCells(e, i))));
+            var ways = Around(king.Cell).Where(c => Board.CanStep(king.Cell, c) && Free(c) && !shut.Contains(c)).ToList();
+            bool netted = false;
+            while (ways.Count > 0 && EnemyAp >= Defs.AttackCost)
+            {
+                (Unit u, Cell cell, Intent i, int n, int cost) best = default;
+                foreach (var u in left.Where(u => u.Alive && !u.Attacked && u.Intents.Count == 0 && u.Def.Damage > 0 && u.Kind != Kind.Mage && Taunter(u) == null))
+                {
+                    var home = u.Cell;
+                    foreach (var cell in EnemyCells(u))
+                    {
+                        int cost = WalkCost(u, cell) + Defs.AttackCost;
+                        if (EnemyAp < cost) continue;
+                        u.Cell = cell;
+                        foreach (var i in Blows(u))
+                        {
+                            var cells = ShownCells(u, i);
+                            if (cells.Contains(king.Cell) || cells.Any(c => At(c) is { Side: Side.Enemy })) continue;
+                            int n = cells.Count(ways.Contains);
+                            if (n > best.n || n == best.n && n > 0 && cost < best.cost) best = (u, cell, i, n, cost);
+                        }
+                        u.Cell = home;
+                    }
+                }
+                if (best.n == 0) break;
+                left.Remove(best.u);
+                Walk(best.u, best.cell);
+                Pay(Defs.AttackCost);
+                best.u.Attacked = true;
+                Show(best.u, best.i);
+                foreach (var c in ShownCells(best.u, best.i)) ways.Remove(c);
+                netted = true;
+            }
+            if (netted) Lich(ways.Count == 0 ? "Все двери закрыты, Герцог. Я проверил." : "Туда не ступай. Там уже стою я.");
+        }
+
         // ---- where to go with nobody to hit
 
         // Nearer to the prey, but not alone into the player's reach: out of it, the first turns are spent gathering.
@@ -84,12 +188,16 @@ namespace Jam.Core
                 .OrderBy(p => (steps.TryGetValue(p.Cell, out int s) ? s : 999) + p.Hp / 6.0 - (p.Kind == Kind.King ? 2 : 0)).FirstOrDefault();
             if (prey == null) return null;
             var way = StepsFrom(prey.Cell);
-            bool gather = Turn <= 2 && Alive(Side.Enemy).Count(e => e.Def.Damage > 0) > 1;
+            bool bold = u.Idle >= 2;   // two turns standing: it comes on, danger or not (the player saw them "stuck")
+            bool gather = !bold && stance.Gather && Turn <= 5 && !Defs.Boss(u.Kind) && Alive(Side.Enemy).Count(e => e.Def.Damage > 0) > 1;   // not one by one into the player's reach
             double Cost(Cell c)
             {
                 double cost = way.TryGetValue(c, out int s) ? s : 999;
+                if (bold) return cost;
                 cost += Risk(u, c) * (gather ? 1.2 : 0.5) - Guards(c);
                 if (gather && Danger(c) >= u.Hp) cost += 4;
+                if (MindLevel != Mind.Apprentice && Danger(c) >= u.Hp) cost += 5;   // no walking up to die without a blow (the bot: the knight's hall 30% -> 23%)
+                if (MindLevel == Mind.Grandmaster && Threatened(u, c) >= 2) cost -= 2.5;   // a fork for next turn
                 return cost;
             }
             return EnemyCells(u).OrderBy(Cost).ThenBy(c => c.Distance(u.Cell)).Cast<Cell?>().FirstOrDefault();

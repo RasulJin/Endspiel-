@@ -9,7 +9,7 @@ namespace Jam
     public static class Settings
     {
         public static float Master, Music, Effects, Ambient, Brightness, CameraSpeed, UiScale, Speed;
-        public static bool Window, VSync, Shake, AutoEnd, Hints;
+        public static bool Window, VSync, Shake, AutoEnd, Hints, UiWhole;
         public static int Fps;                 // 0: no limit
         public static string Resolution = "";  // "": as the system has it
         public static bool Volatile;           // tests: nothing is saved
@@ -24,7 +24,7 @@ namespace Jam
             Master = number("master", 1f); Music = number("music", 1f); Effects = number("effects", 1f); Ambient = number("ambient", 1f);
             Brightness = number("brightness", 0f); CameraSpeed = number("camera", 1f); UiScale = number("uiScale", 1f); Speed = number("speed", 1f);
             Fps = Mathf.RoundToInt(number("fps", 0f));
-            Window = flag("window", false); VSync = flag("vsync", true); Shake = flag("shake", true); AutoEnd = flag("autoEnd", true); Hints = flag("hints", true);
+            Window = flag("window", false); VSync = flag("vsync", true); Shake = flag("shake", true); AutoEnd = flag("autoEnd", true); Hints = flag("hints", true); UiWhole = flag("uiWhole", true);
             Resolution = text("resolution", "");
         }
 
@@ -43,7 +43,7 @@ namespace Jam
             Apply();
             if (Volatile) return;
             foreach (var (k, v) in new[] { ("master", Master), ("music", Music), ("effects", Effects), ("ambient", Ambient), ("brightness", Brightness), ("camera", CameraSpeed), ("uiScale", UiScale), ("speed", Speed), ("fps", (float)Fps) }) PlayerPrefs.SetFloat(Key + k, v);
-            foreach (var (k, v) in new[] { ("window", Window), ("vsync", VSync), ("shake", Shake), ("autoEnd", AutoEnd), ("hints", Hints) }) PlayerPrefs.SetInt(Key + k, v ? 1 : 0);
+            foreach (var (k, v) in new[] { ("window", Window), ("vsync", VSync), ("shake", Shake), ("autoEnd", AutoEnd), ("hints", Hints), ("uiWhole", UiWhole) }) PlayerPrefs.SetInt(Key + k, v ? 1 : 0);
             PlayerPrefs.SetString(Key + "resolution", Resolution);
             PlayerPrefs.Save();
         }

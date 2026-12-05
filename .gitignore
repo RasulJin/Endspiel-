@@ -42,3 +42,9 @@ Screenshots/
 # third-party reference frames: study only, never published
 docs/research-local/
 Levels/renders/
+
+# the AI settings of a player (keys live outside the project, but never here either)
+ai.json
+# test runner's leftovers and Blender's backups
+/Assets/InitTestScene*
+*.blend1

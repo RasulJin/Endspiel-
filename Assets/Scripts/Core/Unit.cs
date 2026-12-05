@@ -29,7 +29,10 @@ namespace Jam.Core
         public bool Attacked, UsedAbility;    // once a turn each
         public int Stunned, Exhausted, Shackled, FreeMoves, LinkTurns, LinkId = -1, AggroBy = -1, Counter;
         public int OrderBonus, TurnBonus;
-        public bool StunImmune, Cloaked, Thorns, Guard, Reincarnation, Heir, Called;
+        public bool Moved;                    // a pawn's first move may be two cells
+        public int HealNext;                  // the second half of a Heal: when its side's next turn begins
+        public int Idle;                      // an enemy: its turns in a row without a step or a blow
+        public bool StunImmune, Cloaked, Thorns, Guard, Reincarnation, Heir, Called, Risen;   // risen: the Queen's skeleton, never twice
         public List<Intent> Intents = new();
         public Dictionary<Ability, int> RestTill = new();   // the Queen's: the turn from which she may use it again
 

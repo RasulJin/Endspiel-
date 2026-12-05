@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Jam.Core;
@@ -22,7 +23,12 @@ namespace Jam.Tests
         }
 
         // The enemies only do what they have shown.
-        static void NoPoints(Battle b) => typeof(Battle).GetProperty("EnemyAp").SetValue(b, 0);
+        // The enemies have nothing to act with this turn: no points, and their die isn't thrown.
+        static void NoPoints(Battle b)
+        {
+            typeof(Battle).GetProperty("EnemyAp").SetValue(b, 0);
+            typeof(Battle).GetField("enemyGains", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(b, false);
+        }
 
         static Unit Hero(Battle b, Kind k) => b.Units.First(u => u.Side == Side.Player && u.Kind == k);
 
@@ -37,7 +43,7 @@ namespace Jam.Tests
             Assert.AreEqual(2 + 4, b.MoveOptions(r).Count);   // the bishop on (3,0) stops it
             Assert.AreEqual(8, b.MoveOptions(n).Count);
             Assert.AreEqual(3 + 4, b.MoveOptions(s).Count);
-            Assert.AreEqual(4, b.MoveOptions(p).Count);
+            Assert.AreEqual(6, b.MoveOptions(p).Count);   // its first move: up to two cells any way (one up: the edge)
         }
 
         [Test]
@@ -67,7 +73,7 @@ namespace Jam.Tests
         public void Kill_TakesTheCell_AndWins()
         {
             var (b, _, foe) = Duel(Kind.Rook, C(0, 0), C(0, 4));
-            foe.Hp = 3;
+            foe.Hp = 2;   // the paladin hits for two
             b.TryAttack(Hero(b, Kind.Rook), foe);
             Assert.AreEqual(C(0, 4), Hero(b, Kind.Rook).Cell);
             Assert.AreEqual(Phase.Won, b.Phase);
@@ -159,10 +165,10 @@ namespace Jam.Tests
             b.Add(Side.Player, Kind.King, C(7, 0));
             var foe = b.Add(Side.Enemy, Kind.Incubator, C(0, 7));
             b.Start(Side.Player);
-            Assert.AreEqual(5, b.EnemyAp);
+            Assert.AreEqual(0, b.EnemyAp, "the player goes first: the enemies throw in their own turn, not before");
             foe.Counter = 1;                       // a turn without a birth
             b.EndTurn();
-            Assert.AreEqual(5, b.EnemyAp, "the first turn's points are the start's");
+            Assert.AreEqual(5, b.EnemyAp, "their throw, unspent");
             foe.Counter = 1;
             b.EndTurn();
             Assert.AreEqual(Defs.ApMax, b.EnemyAp);
@@ -182,7 +188,7 @@ namespace Jam.Tests
                 for (int x = 1; x < 6; x++) b.Add(Side.Enemy, Kind.Swordsman, C(x, 6));
                 b.Start(Side.Player);
                 b.EndTurn();
-                int spent = b.Log.Where(e => e.Type == Ev.EnemyAp).Select(e => e.Amount).DefaultIfEmpty(0).First() - b.EnemyAp;
+                int spent = Defs.ApPerTurn - b.EnemyAp;   // the first enemy turn moves on the start's points
                 int moves = b.Log.Count(e => e.Type == Ev.Move), blows = b.Log.Count(e => e.Type is Ev.Intent or Ev.Attack);
                 Assert.AreEqual(moves * Defs.MoveCost + blows * Defs.AttackCost, spent, "seed " + seed);
                 Assert.GreaterOrEqual(b.EnemyAp, 0);
@@ -193,11 +199,12 @@ namespace Jam.Tests
         public void EnemyPoints_ComeBackWithTheSands()
         {
             var (b, king, _) = Duel(Kind.Rook, C(0, 0), C(7, 7), Kind.Incubator, ItemId.Sands);
+            int was = b.EnemyAp;
             b.EndTurn();
             b.EndTurn();
-            Assert.AreNotEqual(5, b.EnemyAp);
+            Assert.AreNotEqual(was, b.EnemyAp);
             Assert.IsTrue(b.TryItem(ItemId.Sands, king.Cell));
-            Assert.AreEqual(5, b.EnemyAp);
+            Assert.AreEqual(was, b.EnemyAp);
         }
 
         [Test]
@@ -263,8 +270,9 @@ namespace Jam.Tests
                 int full = Defs.Kinds[Kind.Queen].Damage;
                 b.Start(Side.Player);
                 typeof(Battle).GetProperty("EnemyAp").SetValue(b, Defs.ApMax);   // enough for both blows
+                b.KingTargetsMax = 0;   // no check to go for first
                 b.EndTurn();
-                int said = b.Log.FindIndex(e => e.Type == Ev.Say && e.Text == "Маршал: Рывок");
+                int said = b.Log.FindIndex(e => e.Type == Ev.Say && e.Text == "Герцогиня: Рывок");
                 if (said < 0) continue;
                 seen++;
                 Assert.AreEqual(full / 2, b.Log.Skip(said).First(e => e.Type == Ev.Shot).Amount, "a dash is paid for only with a second blow");
@@ -279,7 +287,7 @@ namespace Jam.Tests
             b.Units.First(u => u.Kind == Kind.Queen).Cell = C(11, 8);
             b.Start(Side.Player);
             b.EndTurn();
-            Assert.IsFalse(b.Log.Any(e => e.Type == Ev.Say && e.Text == "Маршал: Стан"));
+            Assert.IsFalse(b.Log.Any(e => e.Type == Ev.Say && e.Text == "Герцогиня: Стан"));
         }
 
         [Test]
@@ -328,7 +336,7 @@ namespace Jam.Tests
         }
 
         [Test]
-        public void Step_IsInnate_AnyWay_CostsTwo_AsOftenAsThePointsLast()
+        public void Step_IsInnate_AnyWay_CostsOne_AsOftenAsThePointsLast()
         {
             var (b, _, _) = Duel(Kind.Bishop, C(3, 3), C(0, 7));
             var s = Hero(b, Kind.Bishop);
@@ -336,9 +344,9 @@ namespace Jam.Tests
             Assert.AreEqual(8, b.AbilityTargets(s, Ability.Step).Count);
             Assert.IsTrue(b.TryAbility(s, Ability.Step, C(3, 4)));
             Assert.AreEqual(C(3, 4), s.Cell);
-            Assert.AreEqual(3, b.Ap);
+            Assert.AreEqual(4, b.Ap);
             Assert.IsFalse(s.UsedAbility);
-            Assert.IsTrue(b.TryAbility(s, Ability.Step, C(4, 4)));
+            for (int i = 0; i < 4; i++) Assert.IsTrue(b.TryAbility(s, Ability.Step, b.AbilityTargets(s, Ability.Step)[0]));
             Assert.AreEqual("Мало ОД", b.AbilityBlock(s, Ability.Step));
             Assert.AreEqual(Ability.Ricochet, Defs.White(Kind.Bishop));
         }
@@ -382,9 +390,9 @@ namespace Jam.Tests
                 int from = 0;
                 for (int t = 0; t < 10 && b.Phase == Phase.Player; t++)
                 {
-                    var said = b.Log.Skip(from).Where(e => e.Type == Ev.Say && e.Text.StartsWith("Маршал: ")).Select(e => e.Text).ToList();
+                    var said = b.Log.Skip(from).Where(e => e.Type == Ev.Say && e.Text.StartsWith("Герцогиня: ")).Select(e => e.Text).ToList();
                     from = b.Log.Count;
-                    Assert.LessOrEqual(said.Count, 1);
+                    Assert.LessOrEqual(said.Count, Battle.QueenPerTurn);
                     foreach (var s in said)
                     {
                         if (used.TryGetValue(s, out int last)) Assert.Greater(t - last, Battle.QueenRest, s);
@@ -407,21 +415,13 @@ namespace Jam.Tests
                 var knight = Hero(b, Kind.Knight);
                 b.Start(Side.Player);
                 b.EndTurn();
-                Assert.IsFalse(b.Log.Any(e => e.Type == Ev.Blast), "shown first");
-                var shown = q.Intents.Single(x => x.Type == IntentType.Blast);
-                Assert.AreEqual(Battle.BlastRadius, shown.Range);
-                Assert.LessOrEqual(shown.Target.Near(q.Cell), Battle.ExplosionRange);
-                Assert.AreEqual(Defs.ExplosionDamage(5), shown.Damage);
+                var blast = b.Log.LastOrDefault(e => e.Type == Ev.Blast && e.Unit == q.Id);
+                Assert.IsNotNull(blast, "at once, not shown a turn ahead");
+                Assert.IsFalse(q.Intents.Any(x => x.Type == IntentType.Blast));
+                Assert.AreEqual(Defs.ExplosionDamage(5), blast.Amount);
+                Assert.IsTrue(blast.Cells.All(c => c.Distance(blast.To) <= Battle.BlastRadius));
                 Assert.AreEqual(0, b.EnemyAp);
-                int rookHp = rook.Hp, knightHp = knight.Hp;
-                bool rookIn = rook.Cell.Distance(shown.Target) <= Battle.BlastRadius;
-                knight.Cell = C(11, 8);   // whoever leaves isn't hurt
-                NoPoints(b);
-                typeof(Battle).GetField("enemyGains", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(b, false);
-                b.EndTurn();
-                Assert.IsTrue(b.Log.Any(e => e.Type == Ev.Blast));
-                Assert.AreEqual(rookIn ? Defs.ExplosionDamage(5) : 0, rookHp - rook.Hp);
-                Assert.AreEqual(knightHp, knight.Hp);
+                _ = rook; _ = knight;
             }
         }
 
@@ -578,6 +578,262 @@ namespace Jam.Tests
         // ---- the king: never strikes, subdues
 
         [Test]
+        public void Dice_GivesThreeToEight_ToBothSides()
+        {
+            var seen = new HashSet<int>();
+            for (int seed = 0; seed < 60; seed++)
+            {
+                var b = new Battle(new Grid(8, 8), seed) { DiceMin = Defs.DiceMin, DiceMax = Defs.DiceMax };
+                b.Add(Side.Player, Kind.King, C(7, 0));
+                b.Add(Side.Enemy, Kind.Incubator, C(0, 7));
+                b.Start(Side.Player);
+                var first = b.Log.Where(e => e.Type == Ev.Roll).ToList();
+                Assert.AreEqual(1, first.Count, "the player goes first: only his die before his turn");
+                Assert.AreEqual(first[0].Amount, b.Ap);
+                b.EndTurn();
+                var rolls = b.Log.Where(e => e.Type == Ev.Roll).ToList();
+                Assert.IsTrue(rolls.Any(r => r.Text == "Кубик врага"), "the enemies' in their own turn");
+                foreach (var r in rolls) { Assert.That(r.Amount, Is.InRange(Defs.DiceMin, Defs.DiceMax)); seen.Add(r.Amount); }
+                Assert.LessOrEqual(b.Ap, Defs.ApMax);
+            }
+            Assert.AreEqual(Defs.DiceMax - Defs.DiceMin + 1, seen.Count, "every face comes up");
+        }
+
+        // A fight where the bishop's explosion waits for the enemies that crowd towards the squad.
+        static Battle Crowd(int seed)
+        {
+            var levels = Defs.Abilities.Keys.ToDictionary(a => a, a => Defs.Abilities[a].White ? 1 : 0);
+            levels[Ability.Explosion] = 1;
+            var b = new Battle(new Grid(12, 12), seed, levels, new List<ItemId>(), null, HallPlan.Plain(1));
+            b.Add(Side.Player, Kind.King, C(11, 0));
+            b.Add(Side.Player, Kind.Bishop, C(3, 0));
+            b.Add(Side.Player, Kind.Rook, C(6, 0));
+            b.Add(Side.Player, Kind.Knight, C(8, 0));
+            foreach (var c in new[] { C(2, 10), C(3, 10), C(2, 11), C(4, 11) }) b.Add(Side.Enemy, Kind.Swordsman, c);
+            b.Start(Side.Player);
+            b.EndTurn();   // the enemies come closer
+            b.EnemyStrikes();
+            return b;
+        }
+
+        [Test]
+        public void Foresight_SeesThePlayersAbility()
+        {
+            bool seen = false;
+            for (int seed = 0; seed < 6 && !seen; seed++)
+            {
+                var b = Crowd(seed);
+                Assume.That(b.Phase, Is.EqualTo(Phase.Enemy));
+                var lines = b.Forecast();
+                Assert.AreEqual(Battle.Stances.Length, lines.Count, "one line for each way");
+                seen = lines.Any(l => l.Contains("«Взрыв»"));
+                b.EnemyMoves();   // the way they choose may be the plain one: it keeps clear of lethal cells by itself
+                StringAssert.Contains("«Взрыв»", b.Log.Last(e => e.Type == Ev.Say && e.Text.StartsWith("Архилич")).Text, "and the Archlich lets the player know he knows");
+            }
+            Assert.IsTrue(seen, "the crowd is what an explosion waits for");
+        }
+
+        [Test]
+        public void Foresight_LeavesTheRealFightAsItWas()
+        {
+            var a = Crowd(3);
+            var b = Crowd(3);
+            int log = a.Log.Count, ap = a.Ap, enemyAp = a.EnemyAp;
+            var cells = a.Units.Select(u => (u.Cell, u.Hp)).ToList();
+            a.Forecast();
+            Assert.AreEqual(log, a.Log.Count, "nothing on the screen");
+            Assert.AreEqual(ap, a.Ap);
+            Assert.AreEqual(enemyAp, a.EnemyAp);
+            CollectionAssert.AreEqual(cells, a.Units.Select(u => (u.Cell, u.Hp)).ToList());
+            a.EnemyMoves();
+            b.EnemyMoves();
+            CollectionAssert.AreEqual(b.Log.Select(e => (e.Type, e.Unit, e.Amount, e.To)).ToList(), a.Log.Select(e => (e.Type, e.Unit, e.Amount, e.To)).ToList(), "the same dice, the same turn");
+        }
+
+        [Test]
+        public void Foresight_IsQuick()
+        {
+            var levels = Defs.Abilities.Keys.ToDictionary(a => a, a => 1);
+            var b = new Battle(new Grid(24, 17), 5, levels, new List<ItemId>(), null, HallPlan.Plain(1));
+            foreach (var (k, x) in new[] { (Kind.King, 4), (Kind.Rook, 2), (Kind.Knight, 3), (Kind.Bishop, 5), (Kind.Pawn, 6), (Kind.Pawn, 7) }) b.Add(Side.Player, k, C(x, 1));
+            foreach (var x in new[] { 2, 4, 6, 8, 10, 12 }) b.Add(Side.Enemy, x % 4 == 0 ? Kind.Archer : Kind.Swordsman, C(x, 6));
+            b.Start(Side.Player);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int turn = 0; turn < 3 && b.Phase == Phase.Player; turn++) b.EndTurn();
+            Assert.Less(clock.ElapsedMilliseconds / 3, 900, "an enemy turn, thinking included (the editor is slower than a build)");
+        }
+
+        [Test]
+        public void Reroll_OnceAHall_OnlyBeforeActing()
+        {
+            var b = new Battle(new Grid(8, 8), 3) { DiceMin = Defs.DiceMin, DiceMax = Defs.DiceMax };
+            var king = b.Add(Side.Player, Kind.King, C(7, 0));
+            b.Add(Side.Enemy, Kind.Incubator, C(0, 7));
+            b.Start(Side.Player);
+            Assert.IsTrue(b.CanReroll);
+            Assert.IsTrue(b.Reroll());
+            Assert.AreEqual(b.Log.Last(e => e.Type == Ev.Roll).Amount, b.Ap, "the new throw replaces the old one");
+            Assert.IsFalse(b.Reroll(), "once a hall");
+            b.EndTurn();
+            Assert.IsFalse(b.CanReroll, "not on the next turn either");
+
+            b = new Battle(new Grid(8, 8), 3) { DiceMin = Defs.DiceMin, DiceMax = Defs.DiceMax };
+            king = b.Add(Side.Player, Kind.King, C(7, 0));
+            b.Add(Side.Enemy, Kind.Incubator, C(0, 7));
+            b.Start(Side.Player);
+            Assert.IsTrue(b.TryMove(king, C(6, 0)));
+            Assert.IsFalse(b.CanReroll, "after a move the throw is spent");
+        }
+
+        [Test]
+        public void Stunned_Enemy_SaysItSkipsItsTurn()
+        {
+            var (b, _, foe) = Duel(Kind.Rook, C(0, 0), C(7, 7));
+            foe.Stunned = 1;
+            b.EndTurn();
+            Assert.IsTrue(b.Log.Any(e => e.Type == Ev.Status && e.Unit == foe.Id && e.Text == "Пропускает ход"));
+            Assert.IsTrue(b.Tell(b.Log.First(e => e.Type == Ev.Status && e.Unit == foe.Id)).Contains("пропускает ход"), "and the journal tells it");
+        }
+
+        [Test]
+        public void Reincarnation_RisesWhenTheTurnEnds_NotAtOnce()
+        {
+            var b = New(ItemId.Reincarnation);
+            b.Add(Side.Player, Kind.King, C(7, 0));
+            b.Add(Side.Player, Kind.Knight, C(7, 3));
+            var pawn = b.Add(Side.Player, Kind.Pawn, C(3, 3), 1);
+            var foe = b.Add(Side.Enemy, Kind.Swordsman, C(3, 4));
+            b.Start(Side.Player);
+            Assert.IsTrue(b.TryItem(ItemId.Reincarnation, pawn.Cell));
+            foe.Intents.Add(new Intent(IntentType.Strike, pawn.Cell, 4));
+            NoPoints(b);
+            Assert.IsTrue(b.EnemyStrikes());
+            Assert.IsFalse(pawn.Alive, "dead for the rest of the enemies' turn");
+            b.EnemyMoves();
+            Assert.IsTrue(pawn.Alive, "back when the turn has ended");
+            Assert.AreEqual(Math.Max(1, pawn.MaxHp / 2), pawn.Hp);
+        }
+
+        [Test]
+        public void Submit_NeverOnTheBosses()
+        {
+            var b = New();
+            var king = b.Add(Side.Player, Kind.King, C(3, 3));
+            b.Add(Side.Player, Kind.Rook, C(0, 0));
+            foreach (var (k, c) in new[] { (Kind.Captain, C(4, 4)), (Kind.Queen, C(2, 4)), (Kind.DeathKnight, C(4, 2)), (Kind.Incubator, C(2, 2)) }) b.Add(Side.Enemy, k, c);
+            b.Start(Side.Player);
+            CollectionAssert.IsEmpty(b.AbilityTargets(king, Ability.Submit));
+            StringAssert.Contains("Герцогиню", Defs.Abilities[Ability.Submit].Text);
+        }
+
+        [Test]
+        public void Taunted_StrikeTheRook_ForNothing()
+        {
+            var b = New();
+            b.Add(Side.Player, Kind.King, C(7, 0));
+            var rook = b.Add(Side.Player, Kind.Rook, C(3, 3));
+            var foe = b.Add(Side.Enemy, Kind.Swordsman, C(3, 5));
+            b.Start(Side.Player);
+            foe.AggroBy = rook.Id;
+            NoPoints(b);
+            int hp = rook.Hp;
+            b.EndTurn();
+            Assert.Less(rook.Hp, hp, "it came and struck the rook with no points to spend");
+        }
+
+        [Test]
+        public void BigSlime_SwallowsAWeakFigure_AndBurstsIntoThree()
+        {
+            var b = New();
+            b.Add(Side.Player, Kind.King, C(7, 0));
+            b.Add(Side.Player, Kind.Rook, C(7, 7));
+            var pawn = b.Add(Side.Player, Kind.Pawn, C(3, 3));
+            var slime = b.Add(Side.Enemy, Kind.Slime, C(3, 4));
+            b.Start(Side.Player);
+            b.EndTurn();
+            Assert.IsFalse(pawn.Alive, "swallowed: it had no more than " + Battle.Swallow);
+            Assert.IsFalse(slime.Alive);
+            Assert.AreEqual(3, b.Units.Count(u => u.Kind == Kind.SmallSlime && u.Alive), "full, it bursts into three");
+        }
+
+        [Test]
+        public void Check_TheOthersShutTheKingsWaysOut()
+        {
+            bool shut = false;
+            for (int seed = 0; seed < 12 && !shut; seed++)
+            {
+                var b = new Battle(new Grid(10, 10), seed, null, new List<ItemId>(), null, HallPlan.Plain(1));
+                var king = b.Add(Side.Player, Kind.King, C(4, 1));
+                b.Add(Side.Player, Kind.Rook, C(9, 0));
+                b.Add(Side.Player, Kind.Knight, C(0, 0));
+                foreach (var x in new[] { 2, 4, 6 }) b.Add(Side.Enemy, Kind.Swordsman, C(x, 4));
+                b.Start(Side.Player);
+                typeof(Battle).GetProperty("EnemyAp").SetValue(b, Defs.ApMax);   // points saved up: enough for a check and a net
+                typeof(Battle).GetField("enemyGains", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(b, false);
+                b.EndTurn();
+                if (!b.Check) continue;
+                var shown = b.Alive(Side.Enemy).SelectMany(e => e.Intents.SelectMany(i => b.ShownCells(e, i))).ToHashSet();
+                shut = new[] { C(3, 1), C(5, 1), C(3, 2), C(4, 2), C(5, 2), C(3, 0), C(4, 0), C(5, 0) }.Any(c => !c.Equals(king.Cell) && shown.Contains(c));
+            }
+            Assert.IsTrue(shut, "a check comes with blows shown on the cells the king could flee to");
+        }
+
+        [Test]
+        public void Dice_IsTwentySided_TheHighFacesRare()
+        {
+            Assert.AreEqual(20, Defs.DiceFaces.Length);
+            var count = Enumerable.Range(Defs.DiceMin, Defs.DiceMax - Defs.DiceMin + 1).Select(v => Defs.DiceFaces.Count(f => f == v)).ToArray();
+            CollectionAssert.AreEqual(new[] { 3, 4, 5, 4, 2, 2 }, count, "3 x3, 4 x4, 5 x5, 6 x4, 7 x2, 8 x2");
+            Assert.AreEqual(5.2, Defs.DiceFaces.Average(), 1e-9);
+            var thrown = new Dictionary<int, int>();
+            for (int seed = 0; seed < 400; seed++)
+            {
+                var b = new Battle(new Grid(8, 8), seed) { DiceMin = Defs.DiceMin, DiceMax = Defs.DiceMax };
+                b.Add(Side.Player, Kind.King, C(7, 0));
+                b.Add(Side.Enemy, Kind.Incubator, C(0, 7));
+                b.Start(Side.Player);
+                foreach (var r in b.Log.Where(e => e.Type == Ev.Roll)) thrown[r.Amount] = thrown.GetValueOrDefault(r.Amount) + 1;
+            }
+            Assert.Greater(thrown[5], thrown[8] * 1.5, "a five comes up far more often than an eight");
+        }
+
+        [Test]
+        public void Abilities_SeveralInOneTurn_EachThenRests()
+        {
+            var b = New();
+            var king = b.Add(Side.Player, Kind.King, C(0, 0));
+            var rook = b.Add(Side.Player, Kind.Rook, C(2, 2), 10);
+            b.Add(Side.Enemy, Kind.Incubator, C(7, 7));
+            b.Start(Side.Player);
+            typeof(Battle).GetProperty("Ap").SetValue(b, 9);
+            Assert.IsTrue(b.TryAbility(king, Ability.Heal, rook.Cell));
+            Assert.IsTrue(b.TryAbility(king, Ability.Order, rook.Cell), "a second one of his own in the same turn");
+            Assert.AreEqual("Перезарядка: 2 х.", b.AbilityBlock(king, Ability.Heal));   // Heal rests two
+            Assert.AreEqual("Перезарядка: 1 х.", b.AbilityBlock(king, Ability.Order));
+            Assert.IsTrue(b.TryAbility(rook, Ability.Aggro, rook.Cell) || b.AbilityBlock(rook, Ability.Aggro) == "Нет цели");
+            b.EndTurn();
+            Assert.IsNull(b.AbilityBlock(king, Ability.Order));
+            Assert.AreEqual("Перезарядка: 1 х.", b.AbilityBlock(king, Ability.Heal), "Heal rests one turn more");
+        }
+
+        [Test]
+        public void Pawn_FirstMove_MayBeTwoCellsForward()
+        {
+            var b = New();
+            b.Add(Side.Player, Kind.King, C(7, 0));
+            var pawn = b.Add(Side.Player, Kind.Pawn, C(3, 1));
+            b.Add(Side.Enemy, Kind.Incubator, C(0, 7));
+            b.Start(Side.Player);
+            CollectionAssert.Contains(b.MoveOptions(pawn), C(3, 3));
+            Assert.IsTrue(b.TryMove(pawn, C(3, 3)));
+            Assert.AreEqual(4, b.Ap, "one point, like any move");
+            CollectionAssert.DoesNotContain(b.MoveOptions(pawn), C(3, 5), "only the first time");
+            var blocked = b.Add(Side.Player, Kind.Pawn, C(5, 1));
+            b.Add(Side.Player, Kind.Rook, C(5, 2));
+            CollectionAssert.DoesNotContain(b.MoveOptions(blocked), C(5, 3), "it doesn't jump");
+        }
+
+        [Test]
         public void King_NeverStrikes()
         {
             var b = New();
@@ -618,7 +874,7 @@ namespace Jam.Tests
             var b = New();
             var king = b.Add(Side.Player, Kind.King, C(3, 3));
             b.Add(Side.Player, Kind.Rook, C(0, 0));
-            var foe = b.Add(Side.Enemy, Kind.Captain, C(4, 4));
+            var foe = b.Add(Side.Enemy, Kind.Swordsman, C(4, 4));
             b.Start(Side.Player);
             Assert.IsTrue(b.TryAbility(king, Ability.Submit, foe.Cell));
             Assert.AreEqual(Phase.Player, b.Phase);
@@ -713,7 +969,7 @@ namespace Jam.Tests
                 var b = new Battle(new Grid(24, 8), seed);
                 b.Add(Side.Player, Kind.King, C(0, 0));
                 var rook = b.Add(Side.Player, Kind.Rook, C(22, 0));
-                var foe = b.Add(Side.Enemy, Kind.SmallSlime, C(22, 7));   // two moves and a blow away
+                var foe = b.Add(Side.Enemy, Kind.Swordsman, C(22, 7));   // two moves and a blow away; the rook can't kill it in one blow, so it isn't afraid to come
                 b.Start(Side.Player);
                 b.EndTurn();
                 Assert.Less(rook.Hp, rook.MaxHp, "seed " + seed);
@@ -728,7 +984,7 @@ namespace Jam.Tests
             b.TryAttack(Hero(b, Kind.Rook), foe);
             var lines = b.Log.Select(b.Tell).Where(l => l.Length > 0).ToList();
             CollectionAssert.Contains(lines, "Паладин бьёт. Цель: Костолом");
-            CollectionAssert.Contains(lines, "Костолом: урон 3, осталось 5");
+            CollectionAssert.Contains(lines, "Костолом: урон 2, осталось 6");   // the paladin hits for two now
         }
 
         [Test]
@@ -966,14 +1222,16 @@ namespace Jam.Tests
         }
 
         [Test]
-        public void Deploy_OnlyInItsOwnRow()
+        public void Deploy_InTheSquadsThreeRows()
         {
             var b = New();
             var king = b.Add(Side.Player, Kind.King, C(3, 0));
             var rook = b.Add(Side.Player, Kind.Rook, C(0, 0));
-            Assert.IsFalse(b.TryDeploy(king, C(3, 1)));
+            Assert.IsFalse(b.TryDeploy(king, C(3, 3)), "three rows, not four");
+            Assert.IsTrue(b.TryDeploy(king, C(3, 2)), "one row more ahead");
             Assert.IsTrue(b.TryDeploy(king, C(0, 0)));
-            Assert.AreEqual(C(3, 0), rook.Cell);
+            Assert.AreEqual(C(3, 2), rook.Cell, "they swap places");
+            Assert.AreEqual(C(0, 0), king.Cell);
         }
 
         // The archer aims at the pawn standing before the king; a swordsman kills the pawn first. No check was shown: the king lives.

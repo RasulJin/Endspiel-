@@ -21,7 +21,7 @@ namespace Jam
         public static readonly Service[] Services =
         {
             new("off", "Враги думают сами", "", ""),
-            new("claude", "Claude", "https://api.anthropic.com/v1/messages", "claude-opus-5-5"),
+            new("claude", "Claude", "https://api.anthropic.com/v1/messages", "claude-haiku-5-5"),
             new("openai", "OpenAI", "https://api.openai.com/v1/chat/completions", ""),
             new("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", ""),
             new("deepseek", "DeepSeek", "https://api.deepseek.com/chat/completions", ""),
@@ -80,7 +80,7 @@ namespace Jam
         public static bool HasKey => Key.Length > 0;
         public static bool OwnKey => Mine.key.Length > 0;   // typed in here: it can be wiped here
         public static void SetUrl(string s) { Mine.url = Clean(s); Save(); }
-        public static void SetModel(string s) { Mine.model = Clean(s); Save(); }
+        public static void SetModel(string s) { s = Clean(s); Mine.model = s == Chosen.Model ? "" : s; Save(); }   // the default isn't pinned: it follows the game
         public static void SetKey(string s) { Mine.key = Clean(s); Save(); }
         static string Clean(string s) => new((s ?? "").Where(c => c > ' ' && c < 127).ToArray());
 

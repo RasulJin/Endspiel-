@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 namespace Jam
 {
-    public enum Glow { Hint, Move, Poor, Zone, Attack, Ability, Danger, Check, Selected, Enemy }
+    public enum Glow { Hint, Move, Poor, Zone, Attack, Ability, Danger, Check, Selected, Enemy, Dead }
 
     // Coloured areas just over the field's floor: where you can go, whom you can hit, where the enemy will strike. An area is
     // one shape with one outline round all of it.
@@ -45,6 +45,7 @@ namespace Jam
             Add(Glow.Check, "#FF2020", 0.5f, 3f);
             Add(Glow.Selected, "#FFD040", 0.30f, 2.2f);
             Add(Glow.Enemy, "#FF9A3C", 0.26f, 1.6f);
+            Add(Glow.Dead, "#B46BFF", 0.12f, 1.8f);   // where the dead rise: the Queen's circle, the crypt's graves
             return o;
         }
 

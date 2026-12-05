@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 namespace Jam
 {
     // Small effects made of glowing shapes: bolts, flashes, bursts of sparks, rings.
-    public class Fx : MonoBehaviour
+    public partial class Fx : MonoBehaviour
     {
         public static Fx Create(Transform parent)
         {
