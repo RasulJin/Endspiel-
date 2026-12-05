@@ -33,7 +33,7 @@ HALLS = {
 ########################
 """, things={"S": ["Column", "ColumnStump", "ColumnStump"]},
  foes=[("Warden", 11, 12), ("Swordsman", 6, 9), ("Archer", 16, 11), ("Swordsman", 15, 9)],
- extra=["Rubble 3 2", "Bones 8 5 40", "Candles 1 1", "Rubble 20 5 70", "Bones 18 8 200", "RubblePile 9 2 30"]),
+ extra=["Rubble 3 2", "Bones 8 5 40", "Candles 1 1", "Rubble 20 5 70", "Bones 18 8 200"]),
 2: dict(name="Логово инкубатора", raised=None, start=(8, 1, 8), tall=4, banner="BannerGreen", torch=True,
  sketch="""
 ########################
@@ -55,7 +55,7 @@ HALLS = {
     ................    
 """, things={"S": ["Pod1", "Root1", "Mushrooms", "Pod2", "Root2"]},
  foes=[("Incubator", 7, 12), ("Archer", 18, 11), ("Swordsman", 6, 9), ("Swordsman", 10, 8)],
- extra=["Root1 1 9 30", "Root2 22 8 120", "Mushrooms 2 4 0 0 0.6", "Mushrooms 21 12 0 0 0.7", "Bones 12 3 60", "Puddle 6 2 0"]),
+ extra=["Root1 1 9 30", "Root2 22 8 120", "Mushrooms 2 4 0 0 0.6", "Mushrooms 21 12 0 0 0.7", "Bones 12 3 60"]),
 3: dict(name="Костяной склеп", raised=None, start=(8, 1, 8), tall=4, banner="Banner", torch=True,
  sketch="""
 ########################
@@ -99,7 +99,7 @@ HALLS = {
 ########################
 """, things={"S": ["CrateStack", "Crate", "Barrel", "WeaponRack", "Crate", "Barrel"]},
  foes=[("Captain", 11, 11), ("Mage", 5, 9), ("Archer", 16, 9), ("Swordsman", 13, 9)],
- extra=["Gold 3 3", "Gold 20 3 40", "CoinHeap 11 12", "Chest 12 6 0", "Rubble 7 2 50", "Gold 21 10 80"]),
+ extra=["Gold 3 3", "Gold 20 3 40", "Chest 12 6 0", "Rubble 7 2 50", "Gold 21 10 80"]),
 5: dict(name="Застава Рыцаря смерти", raised=10, start=(8, 1, 8), tall=4, banner="BannerRed", torch=True,
  sketch="""
 ########################

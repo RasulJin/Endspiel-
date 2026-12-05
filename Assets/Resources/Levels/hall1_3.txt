@@ -61,4 +61,4 @@ Bones 11 5 90
 Candles 20 8 0
 Rubble 15 11 90
 Bones 9 10 40
-RubblePile 19 6 90
+Rubble 19 6 90

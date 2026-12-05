@@ -74,7 +74,6 @@ Root2 22 8 120
 Mushrooms 2 4 0 0 0.6
 Mushrooms 21 12 0 0 0.7
 Bones 12 3 60
-Puddle 6 2 0
 SlimePool2 11 12 90 0 0.95
 SlimePool1 12 12 0 0 0.95
 SlimePool2 13 12 90 0 0.95

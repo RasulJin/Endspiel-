@@ -61,5 +61,33 @@ namespace Jam.Tests
             Assert.IsTrue(reach.Contains(new Cell(0, 1)));
             Assert.IsTrue(reach.Contains(new Cell(2, 0)));
         }
+
+        // A prop that covers a whole walkable cell (a puddle slab, a rubble pile) hides the move highlight under it, yet the
+        // cell can still be stepped on: such props stay off the field.
+        [Test]
+        public void NoWholeCellProp_HidesAWalkableCell()
+        {
+            var lib = ArtLibrary.Load();
+            var bad = new System.Collections.Generic.List<string>();
+            foreach (var file in Directory.GetFiles("Assets/Resources/Levels", "hall*.txt"))
+            {
+                var map = LevelMap.Parse(File.ReadAllText(file));
+                foreach (var p in map.Props)
+                {
+                    int x = UnityEngine.Mathf.RoundToInt(p.X), y = UnityEngine.Mathf.RoundToInt(p.Y);
+                    if (UnityEngine.Mathf.Abs(p.X - x) > 0.1f || UnityEngine.Mathf.Abs(p.Y - y) > 0.1f) continue;   // set in a corner
+                    if (!LevelMap.Walkable(map.At(x, y)) || lib.Get(p.Model) is not { } model) continue;
+                    var go = UnityEngine.Object.Instantiate(model);
+                    var rs = go.GetComponentsInChildren<UnityEngine.Renderer>();
+                    var b = rs[0].bounds;
+                    foreach (var r in rs) b.Encapsulate(r.bounds);
+                    UnityEngine.Object.DestroyImmediate(go);
+                    float w = b.size.x * p.Scale, d = b.size.z * p.Scale;   // a cell-sized slab or heap, not a long root or a flat carpet
+                    if (w > 0.9f && w < 1.3f && d > 0.9f && d < 1.3f && b.max.y * p.Scale > 0.05f)
+                        bad.Add(Path.GetFileName(file) + ": " + p.Model + " " + x + " " + y);
+                }
+            }
+            Assert.IsEmpty(bad, string.Join("; ", bad));
+        }
     }
 }

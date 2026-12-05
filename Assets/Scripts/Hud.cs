@@ -350,14 +350,15 @@ namespace Jam
             Ui.Wipe(info);
             var u = view.Hovered;
             if (u == null || !u.Alive || view.Busy) return;
-            var box = Ui.Framed(info, "Box", Ui.Mid, Vector2.zero, new Vector2(400f, 230f), u.Side == Side.Enemy ? Ui.Red : Ui.Gold, false);
-            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, 85f), new Vector2(380f, 44f), 32, Ui.Cream, u.Def.Name, bold: true);
-            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, 47f), new Vector2(380f, 34f), 23, Ui.Gold, "Здоровье " + u.Hp + " из " + u.MaxHp + "    " + DamageText(u));
-            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, 2f), new Vector2(370f, 60f), 21, Ui.Cream, u.Def.Role);
-            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, -70f), new Vector2(370f, 74f), 20, Ui.Blue, StatusLine(u));
+            var box = Ui.Framed(info, "Box", Ui.Mid, Vector2.zero, new Vector2(400f, 290f), u.Side == Side.Enemy ? Ui.Red : Ui.Gold, false);
+            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, 112f), new Vector2(380f, 44f), 32, Ui.Cream, u.Def.Name, bold: true);
+            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, 74f), new Vector2(380f, 34f), 23, Ui.Gold, "Здоровье " + u.Hp + " из " + u.MaxHp + "    " + DamageText(u));
+            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, 2f), new Vector2(370f, 104f), 21, Ui.Cream, u.Def.Role);
+            BestFit(box.transform.GetChild(box.transform.childCount - 1).GetComponent<Text>(), 14, 21);   // the long ones shrink, never spill
+            Ui.Label(box.transform, Ui.Mid, new Vector2(0f, -96f), new Vector2(370f, 80f), 20, Ui.Blue, StatusLine(u));
             if (u.Kind == Kind.Captain && battle.CaptainItems.Count > 0)
             {
-                var b2 = Ui.Framed(info, "Bag", Ui.Mid, new Vector2(0f, -165f), new Vector2(400f, 84f), Ui.Red, false);
+                var b2 = Ui.Framed(info, "Bag", Ui.Mid, new Vector2(0f, -195f), new Vector2(400f, 84f), Ui.Red, false);
                 Ui.Label(b2.transform, Ui.Mid, Vector2.zero, new Vector2(380f, 76f), 21, Ui.Cream, "Несёт: " + string.Join(", ", battle.CaptainItems.Select(i => Defs.Items[i].Name)));
             }
         }
